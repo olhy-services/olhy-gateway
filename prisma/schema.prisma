@@ -7,16 +7,86 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-model Routes {
-  id            String    @id @default(cuid())
-  upstream      String
-  rewritePrefix String
-  prefix        String    @unique()
-  isAuth        Boolean   @default(false)
-  jwtSecretsEnv String
-  httpMethods   String
-  createdAt     DateTime? @default(now())
-  updatedAt     DateTime? @default(now()) @updatedAt()
-  deletedAt     DateTime?
+model Service {
+  id                String      @id @default(cuid())
+  name              String      @unique
+  protocol          String      @default("http")
+  host              String
+  port              Int
+  path              String?
+  retries           Int         @default(3)
+  connectTimeout    Int         @default(60000)
+  writeTimeout      Int         @default(60000)
+  readTimeout       Int         @default(60000)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  routes            Route[]
+  upstreams         Upstream[]
+  plugins           Plugin[]
+
+  @@map("services")
+}
+
+model Route {
+  id                String      @id @default(cuid())
+  name              String      @unique
+  protocols         String      @default("http,https")
+  methods           String      @default("GET,POST,PUT,DELETE,PATCH")
+  hosts             String?
+  paths             String
+  stripPath         Boolean     @default(true)
+  preserveHost      Boolean     @default(false)
+  serviceId         String
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  service           Service     @relation(fields: [serviceId], references: [id])
+  plugins           Plugin[]
+
   @@map("routes")
+}
+
+model Plugin {
+  id                String      @id @default(cuid())
+  name              String
+  config            String      // JSON string
+  enabled           Boolean     @default(true)
+  serviceId         String?
+  routeId           String?
+  consumerId        String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  service           Service?    @relation(fields: [serviceId], references: [id])
+  route             Route?      @relation(fields: [routeId], references: [id])
+  consumer          Consumer?   @relation(fields: [consumerId], references: [id])
+
+  @@map("plugins")
+}
+
+model Consumer {
+  id                String      @id @default(cuid())
+  username          String      @unique
+  customId          String?     @unique
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  plugins           Plugin[]
+
+  @@map("consumers")
+}
+
+model Upstream {
+  id                String      @id @default(cuid())
+  name              String
+  target            String
+  weight            Int         @default(100)
+  serviceId         String
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+
+  service           Service     @relation(fields: [serviceId], references: [id])
+
+  @@map("upstreams")
 }
