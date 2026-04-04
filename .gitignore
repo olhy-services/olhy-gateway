@@ -6,3 +6,8 @@ node_modules
 /prisma/dev.db
 /logs
 /dist
+/src/generated/prisma
+
+/src/generated/prisma
+
+/generated/prisma
