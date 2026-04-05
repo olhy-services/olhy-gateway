@@ -76,7 +76,7 @@ app.register(ConsumerModule, { prefix: '/consumers' });
 // Proxy Engine
 app.register(ProxyEngine);
 
-app.setErrorHandler((error, request, reply) => {
+app.setErrorHandler((error: any, request, reply) => {
   app.log.error(error);
   reply.status(error.statusCode || 500).send({
     ok: false,
