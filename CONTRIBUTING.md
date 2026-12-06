@@ -1,26 +1,28 @@
-# Contribuindo
+# Contributing
 
-Obrigado pelo interesse. O Olhy Gateway é open source (MIT) e aceita contribuição
-de qualquer pessoa: correção de bug, plugin novo, melhoria de documentação,
-exemplo de configuração ou revisão de segurança.
+**English** · [Português](CONTRIBUTING.pt-BR.md)
 
-## Antes de abrir uma issue
+Thanks for your interest. Olhy Gateway is open source (MIT) and accepts
+contributions from anyone: bug fixes, new plugins, documentation improvements,
+configuration examples or security review.
 
-- Procure uma issue existente com o mesmo assunto.
-- Para vulnerabilidade, **não** abra issue pública: use o
+## Before opening an issue
+
+- Search for an existing issue on the same subject.
+- For a vulnerability, **do not** open a public issue: follow
   [`SECURITY.md`](SECURITY.md).
-- Inclua versão/commit, sistema operacional, configuração mínima (sem segredos),
-  o que esperava e o que aconteceu.
+- Include version/commit, operating system, minimal configuration (without
+  secrets), what you expected and what happened.
 
-## Fluxo de pull request
+## Pull request flow
 
-1. Faça um fork e crie uma branch a partir da `main`.
-2. Escreva o código no estilo existente (Go idiomático, erros com contexto,
-   sem `panic` no data plane).
-3. Adicione teste para o comportamento novo. Teste de integração do proxy fica em
-   `internal/proxy`; admin em `internal/admin`; telemetria em
+1. Fork and create a branch from `main`.
+2. Write code in the existing style (idiomatic Go, errors with context, no
+   `panic` on the data plane).
+3. Add a test for the new behaviour. Proxy integration tests live in
+   `internal/proxy`; admin in `internal/admin`; telemetry in
    `internal/telemetry`.
-4. Rode:
+4. Run:
 
    ```bash
    gofmt -w .
@@ -29,35 +31,35 @@ exemplo de configuração ou revisão de segurança.
    go test -race ./...
    ```
 
-5. Atualize `README.md` e `config/gateway.example.yaml` se o contrato mudou
-   (campo de configuração, rota da admin API, header de plugin).
-6. Abra o PR descrevendo o problema, a solução e como testar.
+5. Update `README.md` and `config/gateway.example.yaml` if the contract changed
+   (configuration field, admin API route, plugin header).
+6. Open the PR describing the problem, the solution and how to test it.
 
-## Regras de código
+## Code rules
 
-- Um binário, sem dependência de runtime externo além do Redis opcional.
-- Não introduza dependência nova sem justificar no PR.
-- Segredos nunca em log, teste, exemplo ou mensagem de erro.
-- Configuração inválida deve falhar no build do snapshot, não em tempo de
-  requisição.
-- Nova rota da admin API exige autenticação; nova rota `private` exige plugin de
-  autenticação.
-- Mudança de UI do console segue o [`DESIGN.md`](DESIGN.md): sem emoji, sem
-  gradiente decorativo, uma cor de destaque, estados de carregando/vazio/erro.
-- Compatibilidade: o projeto não tem legado a preservar. Se um contrato está
-  errado, troque e ajuste todos os consumidores na mesma tarefa.
+- One binary, no external runtime dependency beyond optional Redis.
+- Do not introduce a new dependency without justifying it in the PR.
+- Secrets never in logs, tests, examples or error messages.
+- Invalid configuration must fail while building the snapshot, not at request
+  time.
+- A new admin API route requires authentication; a new `private` route requires an
+  authentication plugin.
+- Console UI changes follow [`DESIGN.md`](DESIGN.md): no emoji, no decorative
+  gradient, one accent colour, loading/empty/error states.
+- Compatibility: the project has no legacy to preserve. If a contract is wrong,
+  change it and update every consumer in the same task.
 
 ## Commits
 
-Mensagens curtas no imperativo, com escopo quando fizer sentido:
+Short imperative messages, scoped when it helps:
 
 ```text
-proxy: corrigir timeout em resposta em streaming
-plugins: adicionar cache redis com ttl por rota
-docs: documentar assinatura hmac de saída
+proxy: fix timeout on streaming response
+plugins: add redis cache with per-route ttl
+docs: document outbound hmac signing
 ```
 
-## Licença
+## License
 
-Ao contribuir, você concorda que a contribuição é licenciada sob a licença MIT
-do projeto.
+By contributing, you agree that your contribution is licensed under the project's
+MIT license.

@@ -1,180 +1,180 @@
 # DESIGN.md — Olhy Gateway
 
-Documento de design do produto e do console administrativo embutido. Vale para
-qualquer alteração visual no painel (`internal/admin/web`) e para a experiência
-de operação do gateway.
+**English** · [Português](DESIGN.pt-BR.md)
 
-## 1. Princípios
+Product and built-in admin console design document. Applies to any visual change
+in the console (`internal/admin/web`) and to the gateway's operating experience.
 
-1. **Operação antes de estética.** O painel existe para responder "o que está no
-   ar, o que falhou e o que eu mudo agora". Nada compete com essas respostas.
-2. **Subtração primeiro.** Antes de adicionar card, gráfico ou animação, procurar
-   o que remover. Uma tela de operação melhor tem menos elementos.
-3. **Dado real ou nada.** Sem métrica fictícia, depoimento, logo de cliente ou
-   gráfico decorativo. Se não há dado, mostrar estado vazio com a ação possível.
-4. **Uma cor de destaque.** A cor configurável (`ui.accent`) marca prioridade,
-   ação primária e seleção. Não é decoração.
-5. **Segurança é visual também.** O painel não sugere que algo é seguro se não
-   for: token não é exibido de volta, segredos aparecem mascarados, ações
-   destrutivas pedem confirmação.
-6. **Português do Brasil.** Toda a interface, mensagens de erro e textos de
-   ajuda.
+## 1. Principles
 
-## 2. Público e tarefas
+1. **Operations before aesthetics.** The console exists to answer "what is live,
+   what failed and what do I change now". Nothing competes with those answers.
+2. **Subtraction first.** Before adding a card, chart or animation, look for what
+   to remove. A better operations screen has fewer elements.
+3. **Real data or nothing.** No fictional metric, testimonial, customer logo or
+   decorative chart. If there is no data, show an empty state with the possible
+   action.
+4. **One accent colour.** The configurable colour (`ui.accent`) marks priority,
+   primary action and selection. It is not decoration.
+5. **Security is visual too.** The console must not suggest something is secure
+   when it is not: tokens are never echoed back, secrets appear masked,
+   destructive actions require confirmation.
+6. **Portuguese and English.** The console ships in Brazilian Portuguese; keep
+   copy short and easy to translate.
 
-| Público | Tarefa principal |
+## 2. Audience and tasks
+
+| Audience | Main task |
 |---|---|
-| Engenharia de plataforma | Ver se o tráfego está saudável, achar o erro e corrigir a configuração |
-| Suporte / plantão | Identificar qual rota/serviço falhou e desde quando |
-| Desenvolvimento de produto | Conferir se a rota do seu serviço está pública/privada e com os plugins certos |
+| Platform engineering | Check traffic health, find the error and fix configuration |
+| Support / on-call | Identify which route/service failed and since when |
+| Product development | Confirm their route is public/private with the right plugins |
 
-Tarefas, em ordem de frequência:
+Tasks, by frequency:
 
-1. Ver visão geral: rotas, serviços, alvos saudáveis, requisições, erros recentes.
-2. Investigar um erro: status, rota, serviço, alvo, request id, headers.
-3. Editar/aplicar configuração com segurança (validar antes de aplicar).
-4. Ajustar aparência (título, logotipo, cor) quando o gateway é usado por mais de
-   uma marca ou equipe.
-5. Rotacionar o token administrativo.
+1. See the overview: routes, services, healthy targets, requests, recent errors.
+2. Investigate an error: status, route, service, target, request id, headers.
+3. Edit/apply configuration safely (validate before applying).
+4. Adjust appearance (title, logo, colour) when the gateway serves more than one
+   brand or team.
+5. Rotate the admin token.
 
-## 3. Arquitetura de informação
+## 3. Information architecture
 
-Navegação lateral fixa, uma seção por vez:
+Fixed sidebar, one section at a time:
 
-1. **Visão geral** — saúde, contadores e últimos erros.
-2. **Rotas** — rota, caminho, métodos, visibilidade, serviço e plugins efetivos.
-3. **Serviços** — serviço, upstream/URL, timeouts, retries.
-4. **Upstreams** — algoritmo, alvos, saúde e ejeção.
-5. **Consumidores** — username, custom id, credenciais cadastradas (sem exibir
-   segredo).
-6. **Plugins** — disponíveis e em uso, por escopo.
-7. **Erros** — telemetria com filtros.
-8. **Configuração** — YAML completo, validar, aplicar, recarregar, exportar.
-9. **Aparência** — título, logotipo e cor de destaque.
+1. **Overview** — health, counters and latest errors.
+2. **Routes** — route, path, methods, visibility, service and effective plugins.
+3. **Services** — service, upstream/URL, timeouts, retries.
+4. **Upstreams** — algorithm, targets, health and ejection.
+5. **Consumers** — username, custom id, registered credentials (never showing the
+   secret).
+6. **Plugins** — available and in use, by scope.
+7. **Errors** — telemetry with filters.
+8. **Configuration** — full YAML, validate, apply, reload, export.
+9. **Appearance** — title, logo and accent colour.
 
-Fora da navegação: login, indicador de conexão/versão e ação de sair.
+Outside navigation: login, connection/version indicator and sign-out.
 
 ## 4. Layout
 
-- Sidebar com largura fixa em desktop; em telas estreitas vira faixa superior
-  com navegação horizontal rolável (sem drawer escondido).
-- Conteúdo em coluna única, largura máxima confortável para leitura de tabela.
-- Cabeçalho de página: título, uma linha de contexto e no máximo uma ação
-  primária.
-- Tabelas usam o padrão do produto: cabeçalho discreto, linhas com separador de
-  1 px, alinhamento numérico à direita, paginação quando necessário.
-- Formulários agrupados por assunto, rótulo acima do campo, ajuda curta apenas
-  quando o campo não é óbvio.
+- Fixed-width sidebar on desktop; on narrow screens it becomes a top bar with
+  horizontally scrollable navigation (no hidden drawer).
+- Content in a single column, maximum width comfortable for table reading.
+- Page header: title, one line of context and at most one primary action.
+- Tables follow the product pattern: discreet header, 1 px row separators,
+  numbers right-aligned, pagination when needed.
+- Forms grouped by subject, label above the field, short help only when the field
+  is not obvious.
 
 ## 5. Tokens
 
-Definidos em `internal/admin/web/styles.css` como variáveis CSS. O tema é claro,
-neutro e de baixo ruído.
+Defined in `internal/admin/web/styles.css` as CSS variables. The theme is light,
+neutral and low noise.
 
-| Token | Uso |
+| Token | Use |
 |---|---|
-| `--bg` | fundo da aplicação |
-| `--surface` | cartões, tabelas, sidebar |
-| `--border` | separadores e contornos |
-| `--text` | texto principal |
-| `--muted` | texto secundário e rótulos |
-| `--accent` | cor de marca configurável; ação primária, seleção e foco |
-| `--ok` / `--warn` / `--danger` | estado de saúde e severidade |
-| `--radius` | raio único da escala (6 px) |
-| `--space-*` | escala de espaçamento em múltiplos de 4 px |
+| `--bg` | application background |
+| `--surface` | cards, tables, sidebar |
+| `--border` | separators and outlines |
+| `--text` | primary text |
+| `--muted` | secondary text and labels |
+| `--accent` | configurable brand colour; primary action, selection and focus |
+| `--ok` / `--warn` / `--danger` | health state and severity |
+| `--radius` | single radius in the scale (6 px) |
+| `--space-*` | spacing scale in multiples of 4 px |
 
-Regras:
+Rules:
 
-- A cor de destaque vem de `ui.accent` e é aplicada em `--accent` por
-  `document.documentElement.style.setProperty`. Nunca hardcode a cor em
-  componente.
-- `--danger` só para erro/destrutivo; `--ok` só para saudável; `--warn` só para
-  degradado ou atenção.
-- Um raio, uma sombra sutil. Sem `border-radius: 9999px` em cards/inputs.
-- Contraste mínimo AA (4.5:1 para texto normal).
+- The accent colour comes from `ui.accent` and is applied to `--accent` via
+  `document.documentElement.style.setProperty`. Never hardcode the colour in a
+  component.
+- `--danger` only for error/destructive; `--ok` only for healthy; `--warn` only
+  for degraded or attention.
+- One radius, one subtle shadow. No `border-radius: 9999px` on cards/inputs.
+- Minimum AA contrast (4.5:1 for normal text).
 
-## 6. Tipografia
+## 6. Typography
 
-- Fonte do sistema (`ui-sans-serif`, `system-ui`, `Segoe UI`, `Roboto`), sem
-  webfont externa — o console precisa abrir offline e sem CDN.
-- Escala curta: título de página, título de seção, corpo, rótulo, legenda.
-- Números em tabela com `font-variant-numeric: tabular-nums`.
-- Textos técnicos (YAML, headers, IDs) em monoespaçada do sistema.
+- System font stack (`Segoe UI`, `system-ui`, `Roboto`, `Helvetica Neue`), no
+  external webfont — the console must open offline and without a CDN.
+- Short scale: page title, section title, body, label, caption.
+- Table numbers use `font-variant-numeric: tabular-nums`.
+- Technical text (YAML, headers, IDs) uses the system monospace font.
 
-## 7. Componentes
+## 7. Components
 
-- **Botão primário**: fundo `--accent`, texto claro, uma única ação por tela.
-- **Botão secundário**: contorno `--border`, fundo transparente.
-- **Ação destrutiva**: contorno/`--danger`, sempre com confirmação.
-- **Campo**: borda `--border`, foco visível com anel `--accent`, erro abaixo do
-  campo com `aria-invalid`.
-- **Badge de estado**: saudável, degradado, fora do ar, público, privado. Texto
-  curto, sem emoji.
-- **Tabela**: vazia mostra estado vazio com a ação que resolve (ex.: "Nenhuma
-  rota" + "Aplicar configuração").
-- **Toast**: confirmação discreta de ação concluída; erro de ação aparece no
-  contexto, não só no toast.
-- **Diálogo**: só para confirmação destrutiva ou rotação de token; foco preso e
-  retorno ao gatilho.
+- **Primary button**: `--accent` background, light text, one action per screen.
+- **Secondary button**: `--border` outline, transparent background.
+- **Destructive action**: `--danger` outline/colour, always with confirmation.
+- **Field**: `--border` border, visible `--accent` focus ring, error below the field
+  with `aria-invalid`.
+- **State badge**: healthy, degraded, down, public, private. Short text, no emoji.
+- **Table**: empty state with the action that resolves it (e.g. "No routes" +
+  "Apply configuration").
+- **Toast**: discreet confirmation of a completed action; action errors appear in
+  context, not only in a toast.
+- **Dialog**: only for destructive confirmation or token rotation; trapped focus
+  and return to the trigger.
 
-## 8. Estados obrigatórios
+## 8. Required states
 
-Toda tela que carrega dado da API cobre:
+Every screen that loads API data covers:
 
-1. **Carregando** — esqueleto ou texto curto; sem spinner girando eternamente.
-2. **Vazio** — explica o que falta e qual ação resolve.
-3. **Erro** — mensagem do que falhou e como tentar de novo; nunca engolir erro.
-4. **Sucesso** — o dado aparece e ações confirmam com feedback.
-5. **Conteúdo de pior caso** — nome de rota longo, serviço com 12 plugins, status
-   de 3 dígitos, request id de 32 caracteres, tabela em 390 px de largura.
+1. **Loading** — skeleton or short text; no spinner spinning forever.
+2. **Empty** — explains what is missing and which action resolves it.
+3. **Error** — what failed and how to retry; never swallow an error.
+4. **Success** — data is visible and actions confirm with feedback.
+5. **Worst-case content** — long route name, service with 12 plugins, 3-digit
+   status, 32-character request id, table at 390 px wide.
 
-## 9. Movimento
+## 9. Motion
 
-Padrão: **não animar**. Só há movimento com função:
+Default: **do not animate**. Motion only when it has a function:
 
-- feedback de carregamento (indicador discreto);
-- transição de foco em campo;
-- abertura/fechamento de diálogo com duração curta e `ease-out`.
+- loading feedback (discreet indicator);
+- field focus transition;
+- dialog open/close with short duration and `ease-out`.
 
-Proibido: animação de entrada de seção, parallax, shimmer, pulse decorativo,
-hover em tudo, `float`. Respeitar `prefers-reduced-motion`.
+Forbidden: section entrance animation, parallax, shimmer, decorative pulse,
+hover on everything, `float`. Respect `prefers-reduced-motion`.
 
-## 10. Acessibilidade
+## 10. Accessibility
 
-- Navegação por teclado em sidebar, tabelas, formulários e diálogos.
-- Foco visível em todos os controles.
-- Rótulo associado a campo; erro anunciado com `role="alert"`.
-- Contraste AA; estado nunca só por cor (badge tem texto).
-- HTML semântico (`nav`, `main`, `table`, `th scope`), sem `div` clicável.
+- Keyboard navigation across sidebar, tables, forms and dialogs.
+- Visible focus on all controls.
+- Label associated with the field; error announced with `role="alert"`.
+- AA contrast; state never conveyed by colour alone (badges have text).
+- Semantic HTML (`nav`, `main`, `table`, `th scope`), no clickable `div`.
 
-## 11. Conteúdo
+## 11. Content
 
-- Título de página curto; contexto em uma linha.
-- Erro: o que aconteceu, o que fazer, sem culpar o usuário.
-- Ação: verbo no infinitivo/imperativo ("Aplicar", "Rotacionar token").
-- Segredos nunca aparecem; se precisam ser mostrados uma vez (token rotacionado),
-  avisar que não serão exibidos de novo.
+- Short page title; context in one line.
+- Error: what happened, what to do, without blaming the user.
+- Action: verb in the imperative ("Apply", "Rotate token").
+- Secrets never appear; if they must be shown once (rotated token), warn that they
+  will not be displayed again.
 
-## 12. Anti-padrões proibidos
+## 12. Forbidden patterns
 
-- Gradiente, glow, orbe, glassmorphism, sombra colorida.
-- Emoji como ícone, ilustração ou estrutura.
-- Ícone decorativo sem significado.
-- Card dentro de card dentro de card.
-- Gráfico sem dado real.
-- Cor hardcoded fora dos tokens.
+- Gradient, glow, orb, glassmorphism, coloured shadow.
+- Emoji as icon, illustration or structure.
+- Decorative icon without meaning.
+- Card inside card inside card.
+- Chart without real data.
+- Hardcoded colour outside the tokens.
 - `window.alert/confirm/prompt`.
-- Texto em inglês na interface.
+- Untranslated mixed-language copy in the interface.
 
 ## 13. Finish gate
 
-Antes de considerar o painel pronto:
+Before considering the console done:
 
-- [ ] Uma só cor de destaque, vinda de `ui.accent`.
-- [ ] Um raio da escala; zero `9999px` em containers.
-- [ ] Zero emoji, zero gradiente sem motivo de marca.
-- [ ] Todo controle tem ação; todo dado tem carregando/vazio/erro.
-- [ ] Todos os segredos mascarados e token nunca ecoado.
-- [ ] Navegação completa por teclado e foco visível.
-- [ ] Testado em 390 px, 768 px e 1280 px.
-- [ ] Dito explicitamente o que não foi testado.
+- [ ] One accent colour, coming from `ui.accent`.
+- [ ] One radius from the scale; zero `9999px` on containers.
+- [ ] Zero emoji, zero gradient without a brand reason.
+- [ ] Every control has an action; every data point has loading/empty/error.
+- [ ] All secrets masked and the token never echoed.
+- [ ] Full keyboard navigation and visible focus.
+- [ ] Tested at 390 px, 768 px and 1280 px.
+- [ ] Explicitly state what was not tested.

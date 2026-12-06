@@ -1,0 +1,72 @@
+name: Bug report
+description: Report a reproducible problem in the gateway, CLI or console.
+title: "bug: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do not include tokens, secrets or private keys.
+        For security vulnerabilities, use SECURITY.md instead of this form.
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      description: Output of `olhy-gateway -version` or the commit SHA.
+      placeholder: "0.1.0 (abc1234, 2026-12-05T23:00:00Z)"
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Proxy / data plane
+        - Routing
+        - Balancer / health check
+        - Plugin
+        - Admin API
+        - Console
+        - CLI (olhyctl)
+        - Configuration
+        - Telemetry
+        - Docker / build
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+      description: Include status code, log lines and error message.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal configuration and commands. Remove secrets.
+      placeholder: |
+        1. Start with this config ...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Go version, Docker, Redis version if used.
+      placeholder: "Linux amd64, Go 1.22.2, Redis 7"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste logs with secrets removed.
+      render: text

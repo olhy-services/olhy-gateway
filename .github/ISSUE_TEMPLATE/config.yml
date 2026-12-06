@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/olhy-services/olhy-gateway/security/policy
+    about: Do not open a public issue for security problems. Follow SECURITY.md.
+  - name: Question / discussion
+    url: https://github.com/olhy-services/olhy-gateway/discussions
+    about: Ask usage questions and share configurations.

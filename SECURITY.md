@@ -1,145 +1,151 @@
-# Política de Segurança
+# Security Policy
 
-## Escopo
+**English** · [Português](SECURITY.pt-BR.md)
 
-Este documento cobre o `olhy-gateway`, o binário que fica entre a internet e os
-seus serviços. O gateway é o principal ponto de exposição: tudo que ele aceita,
-encaminha ou registra precisa ser tratado como fronteira de confiança.
+## Scope
 
-## Reportar uma vulnerabilidade
+This document covers `olhy-gateway`, the binary that sits between the internet
+and your services. The gateway is the main exposure point: everything it accepts,
+forwards or records must be treated as a trust boundary.
 
-Não abra issue pública. Use um dos canais privados:
+## Reporting a vulnerability
 
-1. Aba **Security** do repositório no GitHub → **Report a vulnerability**.
-2. E-mail para `security@olhy.com.br` com o assunto
-   `olhy-gateway: vulnerabilidade`.
+Please do not open a public issue. Use one of the private channels:
 
-Inclua versão/commit, configuração relevante (sem segredos), passos de
-reprodução e impacto esperado. Confirmamos o recebimento e combinamos o prazo de
-correção conforme a severidade. Pedimos que a divulgação seja coordenada.
+1. The repository's **Security** tab on GitHub → **Report a vulnerability**.
+2. Email `security@olhy.com.br` with the subject
+   `olhy-gateway: vulnerability`.
 
-## Modelo de ameaças
+Include version/commit, relevant configuration (without secrets), reproduction
+steps and expected impact. We will confirm receipt and agree on a fix timeline
+according to severity. We ask that disclosure be coordinated.
 
-Ativos protegidos:
+## Threat model
 
-- **Credenciais de consumidores**: chaves de API, senhas de basic auth, segredos
-  HMAC, chaves JWT.
-- **Token administrativo**: dá controle total da configuração e do painel.
-- **Configuração**: define rotas, upstreams e plugins; um erro aqui expõe
-  serviços internos.
-- **Tráfego**: headers de autenticação, cookies, corpos com dados pessoais.
-- **Telemetria**: erros com caminho, headers e identificadores de requisição.
+Protected assets:
 
-Fronteiras:
+- **Consumer credentials**: API keys, basic auth passwords, HMAC secrets, JWT
+  keys.
+- **Admin token**: grants full control over configuration and the console.
+- **Configuration**: defines routes, upstreams and plugins; a mistake here
+  exposes internal services.
+- **Traffic**: authentication headers, cookies, bodies with personal data.
+- **Telemetry**: errors with paths, headers and request identifiers.
 
-- Internet → listener de proxy (`proxy_listen`).
-- Rede administrativa → listener do painel (`admin_listen`).
+Trust boundaries:
+
+- Internet → proxy listener (`proxy_listen`).
+- Admin network → console listener (`admin_listen`).
 - Gateway → upstreams.
-- Gateway → Redis (quando habilitado).
+- Gateway → Redis (when enabled).
 
-Adversários considerados: cliente anônimo na internet, cliente autenticado com
-credencial de baixo privilégio, atacante com acesso à rede interna, e erro
-operacional (configuração aplicada errada).
+Adversaries considered: an anonymous internet client, an authenticated client
+with a low-privilege credential, an attacker on the internal network, and
+operational error (wrong configuration applied).
 
-## Controles implementados
+## Implemented controls
 
-### Plano de controle
+### Control plane
 
-- Toda rota `/api/v1/*` e `/metrics` exige `Authorization: Bearer <token>`
-  (exceto `/health`, `/ready` e `/api/v1/public/ui`).
-- O token é comparado em tempo constante (`crypto/subtle`); tentativas inválidas
-  são limitadas por IP para dificultar força bruta.
-- Sem token configurado, o painel só sobe com `admin.allow_insecure: true`. Com
-  token definido, ele é sempre exigido — `allow_insecure` não abre o painel.
-- O console guarda o token apenas em `sessionStorage` da aba; o servidor nunca o
-  devolve em `/api/v1/config` (campo vem vazio e `token_configured` indica se há
-  segredo).
-- Exportação de configuração (`/api/v1/config/export`) omite o token e a senha
-  do Redis por padrão; `?secrets=1` é explícito e deve ser usado com cuidado.
-- Ao aplicar uma configuração vinda do painel, o token administrativo e a senha
-  do Redis são preservados quando o campo vem vazio, evitando bloqueio
-  acidental.
-- Respostas do painel enviam `Content-Security-Policy` restritiva
-  (`default-src 'self'`, sem `unsafe-inline`), `X-Frame-Options: DENY`,
-  `X-Content-Type-Options: nosniff`, `Referrer-Policy` e HSTS quando TLS.
-- CORS do painel é fechado por padrão (`admin.cors_origins` vazio).
-- O console é servido de assets embutidos, sem CDN e sem script de terceiros.
+- Every `/api/v1/*` route and `/metrics` requires
+  `Authorization: Bearer <token>` (except `/health`, `/ready` and
+  `/api/v1/public/ui`).
+- The token is compared in constant time (`crypto/subtle`); failed attempts are
+  rate limited per IP to slow down brute force.
+- With no token configured, the console only starts with
+  `admin.allow_insecure: true`. When a token is set it is always required —
+  `allow_insecure` does not open the console.
+- The console keeps the token only in the tab's `sessionStorage`; the server
+  never returns it in `/api/v1/config` (the field comes back empty and
+  `token_configured` reports whether a secret exists).
+- Configuration export (`/api/v1/config/export`) omits the token and the Redis
+  password by default; `?secrets=1` is explicit and must be used with care.
+- When applying a configuration from the console, the admin token and Redis
+  password are preserved if their fields are submitted empty, preventing
+  accidental lockout.
+- Console responses send a restrictive `Content-Security-Policy`
+  (`default-src 'self'`, no `unsafe-inline`), `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, `Referrer-Policy` and HSTS when TLS is on.
+- Console CORS is closed by default (`admin.cors_origins` empty).
+- The console is served from embedded assets, with no CDN and no third-party
+  scripts.
 
-### Plano de dados
+### Data plane
 
-- Rotas `visibility: private` exigem um plugin de autenticação na própria rota,
-  no serviço ou global. Configuração sem autenticação é recusada antes de entrar
-  no ar.
-- Plugins de autenticação: `key-auth`, `basic-auth`, `jwt` (HS/RS/ES e JWKS),
-  `hmac-auth` (verificação e assinatura de saída) e `mtls-auth`.
-- `hide_credentials` remove a credencial antes de encaminhar ao upstream.
-- `hmac-auth` valida janela de tempo (`clock_skew`), assina o corpo quando
-  configurado e usa comparação em tempo constante.
-- `ip-acl` permite/nega por CIDR.
-- Rate limit por IP, header ou consumidor, local ou via Redis; limite de
-  concorrência e circuit breaker por rota.
-- `response-redact` mascara, remove ou faz hash de campos do JSON de resposta.
-- `response-encryption` entrega o corpo cifrado (RSA-OAEP + AES-256-GCM) para que
-  só o cliente com a chave privada leia.
-- `response-signature` permite ao cliente validar integridade da resposta.
-- TLS opcional nos listeners com `min_version` configurável e mTLS de cliente via
-  `client_ca`; verificação de TLS do upstream configurável por serviço.
+- `visibility: private` routes require an authentication plugin on the route
+  itself, on the service or globally. Configuration without authentication is
+  rejected before going live.
+- Authentication plugins: `key-auth`, `basic-auth`, `jwt` (HS/RS/ES and JWKS),
+  `hmac-auth` (inbound verification and outbound signing) and `mtls-auth`.
+- `hide_credentials` removes the credential before forwarding to the upstream.
+- `hmac-auth` enforces a time window (`clock_skew`), signs the body when
+  configured and uses constant-time comparison.
+- `ip-acl` allows/denies by CIDR.
+- Rate limit by IP, header or consumer, local or via Redis; concurrency limit and
+  circuit breaker per route.
+- `response-redact` masks, removes or hashes response JSON fields.
+- `response-encryption` delivers the body encrypted (RSA-OAEP + AES-256-GCM) so
+  only the client holding the private key can read it.
+- `response-signature` lets the client verify response integrity.
+- Optional TLS on listeners with a configurable `min_version` and client mTLS via
+  `client_ca`; upstream TLS verification configurable per service.
 
-### Segredos e arquivos
+### Secrets and files
 
-- Configuração persistida de forma atômica com permissão `0600`.
-- Telemetria em arquivo `0600`, com rotação por tamanho.
-- Headers sensíveis (`Authorization`, `Cookie`, `X-API-Key`, `X-Olhy-Signature`,
-  etc.) são gravados como `[redacted]`; parâmetros de query sensíveis (`token`,
-  `apikey`, `secret`, `password`, `signature`) são mascarados no caminho
-  registrado.
-- O token administrativo pode ser rotacionado pelo painel ou por
-  `olhyctl token rotate`; o token anterior deixa de valer imediatamente.
+- Configuration is persisted atomically with `0600` permissions.
+- Telemetry is written to a `0600` file with size-based rotation.
+- Sensitive headers (`Authorization`, `Cookie`, `X-API-Key`,
+  `X-Gateway-Signature`, etc.) are recorded as `[redacted]`; sensitive query
+  parameters (`token`, `apikey`, `secret`, `password`, `signature`) are masked in
+  the recorded path.
+- The admin token can be rotated from the console or with
+  `olhyctl token rotate`; the previous token stops working immediately.
 
-### Disponibilidade
+### Availability
 
-- Limite de corpo (`max_body_bytes`, `max_request_bytes`), de headers e de
-  requisições em voo (`max_in_flight`).
-- Timeouts de conexão, leitura e escrita por serviço.
-- Retries limitados e nova escolha de alvo; circuit breaker para não insistir em
-  alvo degradado.
-- Health check ativo/passivo com ejeção de alvos.
-- Aplicação de configuração em quente é transacional: se a nova configuração não
-  compilar, a antiga continua atendendo.
-- `SIGTERM`/`SIGINT` fazem shutdown gracioso com prazo configurável.
+- Limits on body (`max_body_bytes`, `max_request_bytes`), headers and in-flight
+  requests (`max_in_flight`).
+- Per-service connect, read and write timeouts.
+- Bounded retries with target re-selection; circuit breaker to avoid hammering a
+  degraded target.
+- Active/passive health checks with target ejection.
+- Hot configuration apply is transactional: if the new configuration does not
+  compile, the old one keeps serving.
+- `SIGTERM`/`SIGINT` trigger a graceful shutdown within a configurable deadline.
 
-## Operação segura
+## Safe operation
 
-1. **Rode o painel em rede privada.** `admin_listen` deve escutar em interface
-   interna ou ser acessível só por VPN/bastion. Não exponha `:8001` na internet.
-2. **Defina o token pelo ambiente** (`OLHY_ADMIN_TOKEN`), não no arquivo
-   versionado. Use pelo menos 32 bytes aleatórios.
-3. **Mantenha `admin.allow_insecure: false`** fora de desenvolvimento.
-4. **Nunca commite** `config/gateway.yaml`, `.data/` ou a chave privada usada
-   para descriptografar respostas.
-5. **Configure `trusted_proxies`** apenas com as redes dos balanceadores. Fora
-   delas, `X-Forwarded-For` é ignorado.
-6. **Use TLS** no proxy e no painel em produção. Para mTLS de clientes, defina
-   `client_ca` e a política de verificação.
-7. **Prefira Redis** para rate limit e cache quando houver mais de uma réplica;
-   sem Redis, os limites são por processo.
-8. **Proteja o arquivo de configuração** com `0600` e o diretório com permissão
-   restrita. Quem escreve nele controla o gateway.
-9. **Trate a telemetria como dado sensível**: ela contém caminhos, IPs de cliente
-   e headers (mesmo mascarados) e deve ter retenção limitada.
-10. **Acompanhe `/metrics`** e os erros do painel; picos de 401/429/502 são sinal
-    de ataque, configuração errada ou upstream degradado.
+1. **Run the console on a private network.** `admin_listen` should bind to an
+   internal interface or be reachable only through VPN/bastion. Do not expose
+   `:8001` to the internet.
+2. **Set the token through the environment** (`OLHY_ADMIN_TOKEN`), not in a
+   versioned file. Use at least 32 random bytes.
+3. **Keep `admin.allow_insecure: false`** outside development.
+4. **Never commit** `config/gateway.yaml`, `.data/` or the private key used to
+   decrypt responses.
+5. **Configure `trusted_proxies`** only with your load balancer networks. Outside
+   them, `X-Forwarded-For` is ignored.
+6. **Use TLS** on the proxy and console in production. For client mTLS, set
+   `client_ca` and the verification policy.
+7. **Prefer Redis** for rate limit and cache when running more than one replica;
+   without Redis, limits are per process.
+8. **Protect the configuration file** with `0600` and a restricted directory.
+   Whoever can write it controls the gateway.
+9. **Treat telemetry as sensitive data**: it contains paths, client IPs and
+   headers (even masked) and must have limited retention.
+10. **Watch `/metrics`** and console errors; spikes in 401/429/502 indicate an
+    attack, misconfiguration or a degraded upstream.
 
-## Fora de escopo / limitações conhecidas
+## Out of scope / known limitations
 
-- Não há RBAC: um único token administrativo tem acesso total.
-- Rate limit e cache locais não são compartilhados entre réplicas.
-- HTTP/2 em texto claro (h2c) não é suportado; HTTP/2 apenas sobre TLS.
-- A configuração é um arquivo, não um banco com histórico/auditoria de mudanças.
-- Não há validação de assinatura de plugins de terceiros: os plugins são
-  compilados no binário.
+- There is no RBAC: a single admin token has full access.
+- Local rate limit and cache are not shared across replicas.
+- Cleartext HTTP/2 (h2c) is not supported; HTTP/2 only over TLS.
+- Configuration is a file, not a database with change history/audit.
+- There is no third-party plugin signature validation: plugins are compiled into
+  the binary.
 
-## Versões suportadas
+## Supported versions
 
-O projeto ainda não tem releases públicas. Correções de segurança são aplicadas
-na branch principal e divulgadas no changelog quando houver versionamento.
+The project has no public releases yet. Security fixes land on the main branch
+and are announced in the changelog once versioning starts.

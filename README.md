@@ -1,71 +1,86 @@
 # Olhy Gateway
 
-API Gateway em Go, open source (MIT), para qualquer time que precise colocar um
-único binário no caminho do tráfego. Roteia por método, host, caminho, header e
-prioridade, balanceia entre alvos com health check, aplica autenticação e limites
-por rota e oferece um painel administrativo embutido com telemetria de erros.
+**English** · [Português](README.pt-BR.md)
 
-Sem plataforma obrigatória: um binário, um arquivo de configuração e,
-opcionalmente, Redis. Serve tanto para um projeto pessoal quanto para uma
-plataforma com várias equipes e serviços.
+An open source (MIT) API gateway written in Go, for any team that wants a single
+binary in front of its traffic. It routes by method, host, path, header and
+priority, balances across targets with health checks, enforces authentication and
+limits per route, and ships with a built-in admin console and error telemetry.
 
-> **Status:** pré-1.0, em desenvolvimento ativo. A configuração e a admin API
-> podem mudar entre versões; não há compromisso de compatibilidade com formatos
-> antigos. Contribuições são bem-vindas — veja [`CONTRIBUTING.md`](CONTRIBUTING.md).
+No platform is required: one binary, one configuration file and, optionally,
+Redis. It works for a side project as well as for a platform with several teams
+and services.
 
-## Recursos
+> **Status:** pre-1.0, under active development. Configuration and the admin API
+> may change between releases; there is no compatibility guarantee with older
+> formats. Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-**Tráfego**
-- Roteamento por método, host (com curinga), caminho (`/prefixo`, `=/exato`, `~regex`), headers e prioridade.
-- `strip_path` e `preserve_host` por rota.
-- Balanceamento `round_robin`, `weighted_round_robin`, `least_connections`, `random`, `consistent_hash` e `ip_hash`.
-- Retries com nova escolha de alvo, timeouts de conexão/leitura e conexões keep-alive por serviço.
-- Streaming de resposta e WebSocket.
-- Health check ativo (HTTP periódico) e passivo (ejeção por falhas).
-- Limite global de requisições em voo (`max_in_flight`) e limite de concorrência por rota.
+## Features
 
-**Segurança**
-- Rotas marcadas como `private` exigem um plugin de autenticação; a configuração é recusada se não houver.
-- `key-auth`, `basic-auth`, `jwt` (HS/RS/ES, JWKS), `hmac-auth` (verificação e assinatura de saída, com corpo assinado), `mtls-auth` e `ip-acl`.
-- Comunicação de saída assinada com HMAC-SHA256 e janela de tempo.
-- TLS nos listeners, TLS mútuo opcional (`client_ca`) e verificação de TLS do upstream.
-- Cache por rota com TTL, em memória ou Redis.
-- Anonimização configurável de campos do JSON de resposta (`mask`, `remove`, `hash`).
-- Criptografia de resposta com chave pública RSA: o cliente descriptografa com a chave privada (envelope RSA-OAEP + AES-256-GCM).
-- Assinatura de resposta com HMAC para o cliente validar integridade.
+**Traffic**
+- Routing by method, host (wildcards), path (`/prefix`, `=/exact`, `~regex`),
+  headers and priority.
+- Per-route `strip_path` and `preserve_host`.
+- Balancing: `round_robin`, `weighted_round_robin`, `least_connections`,
+  `random`, `consistent_hash` and `ip_hash`.
+- Retries with target re-selection, connect/read timeouts and keep-alive pools
+  per service.
+- Response streaming and WebSockets.
+- Active (periodic HTTP) and passive (failure-based ejection) health checks.
+- Global in-flight request limit (`max_in_flight`) and per-route concurrency
+  limit.
 
-**Controle**
-- Admin API REST com token Bearer comparado em tempo constante.
-- Console web embutido (sem build, sem CDN) com login por token em `sessionStorage`.
-- Troca de configuração em quente: a nova configuração só entra no ar se compilar; a antiga continua atendendo em caso de erro.
-- Persistência atômica em YAML/JSON com permissão `0600` (pode ser desligada com `-persist=false`).
-- CLI `olhyctl` para status, configuração, rotas, erros e rotação de token.
-- Métricas Prometheus em `/metrics`.
-- Telemetria de erros 4xx/5xx com ring buffer em memória e arquivo JSONL rotativo.
-- Branding do painel (título, logotipo e cor de destaque) editável no console.
+**Security**
+- Routes marked `private` require an authentication plugin; the configuration is
+  rejected otherwise.
+- `key-auth`, `basic-auth`, `jwt` (HS/RS/ES, JWKS), `hmac-auth` (inbound
+  verification and outbound signing, including a signed body), `mtls-auth` and
+  `ip-acl`.
+- Outbound requests signed with HMAC-SHA256 and a time window.
+- TLS on listeners, optional mutual TLS (`client_ca`) and upstream TLS
+  verification.
+- Per-route cache with TTL, in memory or Redis.
+- Configurable anonymisation of response JSON fields (`mask`, `remove`, `hash`).
+- Response encryption with an RSA public key: the client decrypts with the
+  private key (RSA-OAEP envelope + AES-256-GCM).
+- Response signature with HMAC so the client can verify integrity.
 
-## Início rápido
+**Control**
+- REST admin API with a Bearer token compared in constant time.
+- Built-in web console (no build step, no CDN) with token login stored in
+  `sessionStorage`.
+- Hot configuration reload: a new configuration only goes live if it compiles;
+  the previous one keeps serving on failure.
+- Atomic YAML/JSON persistence with `0600` permissions (disable with
+  `-persist=false`).
+- `olhyctl` CLI for status, configuration, routes, errors and token rotation.
+- Prometheus metrics at `/metrics`.
+- 4xx/5xx error telemetry with an in-memory ring buffer and a rotating JSONL
+  file.
+- Console branding (title, logo and accent colour) editable in the console.
 
-Requisitos: Go 1.22+ (ou Docker).
+## Quick start
+
+Requirements: Go 1.22+ (or Docker).
 
 ```bash
 cp config/gateway.example.yaml config/gateway.yaml
-# ajuste o upstream em config/gateway.yaml (o exemplo aponta para 127.0.0.1:9000)
+# point the upstream in config/gateway.yaml at your service (the example uses 127.0.0.1:9000)
 
-export OLHY_ADMIN_TOKEN="troque-este-token"
+export OLHY_ADMIN_TOKEN="change-this-token"
 go run ./cmd/gateway -config config/gateway.yaml
 ```
 
 - Proxy: `http://localhost:8080`
-- Painel: `http://localhost:8001`
-- Métricas: `http://localhost:8001/metrics` (exige token)
+- Console: `http://localhost:8001`
+- Metrics: `http://localhost:8001/metrics` (token required)
 
 ### Docker Compose
 
-Sobe o gateway e um upstream de demonstração (`traefik/whoami`):
+Starts the gateway plus a demo upstream (`traefik/whoami`):
 
 ```bash
-OLHY_ADMIN_TOKEN="troque-este-token" docker compose up --build
+OLHY_ADMIN_TOKEN="change-this-token" docker compose up --build
 ```
 
 ```bash
@@ -73,19 +88,22 @@ curl http://localhost:8080/public/
 curl -H "X-API-Key: demo-key-change-me" http://localhost:8080/api/
 ```
 
-O volume `gateway-data` guarda `gateway.yaml` e a telemetria. Na primeira subida o arquivo é semeado pela imagem.
+The `gateway-data` volume holds `gateway.yaml` and telemetry. On first boot the
+file is seeded from the image.
 
-### Build local
+### Local build
 
 ```bash
-make build          # bin/olhy-gateway e bin/olhyctl
+make build          # bin/olhy-gateway and bin/olhyctl
 make test           # go test ./...
-make check          # gofmt + go vet + testes
+make check          # gofmt + go vet + tests
 ```
 
-## Configuração
+## Configuration
 
-A configuração é um único documento YAML (ou JSON). A referência completa está em [`config/gateway.example.yaml`](config/gateway.example.yaml). O plugin `request-id` é injetado globalmente por padrão e pode ser sobrescrito por `plugins`.
+Configuration is a single YAML (or JSON) document. The full reference lives in
+[`config/gateway.example.yaml`](config/gateway.example.yaml). The `request-id`
+plugin is injected globally by default and can be overridden via `plugins`.
 
 ```yaml
 version: "1"
@@ -101,7 +119,7 @@ gateway:
   access_log: true
 
 admin:
-  # defina por OLHY_ADMIN_TOKEN em produção
+  # set via OLHY_ADMIN_TOKEN in production
   allow_insecure: false
 
 telemetry:
@@ -147,40 +165,49 @@ routes:
           key: consumer
 ```
 
-### Variáveis de ambiente
+### Environment variables
 
-| Variável | Efeito |
+| Variable | Effect |
 |---|---|
-| `OLHY_CONFIG` | Caminho do arquivo de configuração (padrão `config/gateway.yaml`) |
-| `OLHY_ADMIN_TOKEN` | Token administrativo; sobrepõe o valor do arquivo |
-| `OLHY_PROXY_LISTEN` | Endereço do proxy |
-| `OLHY_ADMIN_LISTEN` | Endereço do painel |
-| `OLHY_REDIS_URL` | URL do Redis (rate limit/cache compartilhados) |
-| `OLHY_PERSIST` | `false` desliga a persistência de mudanças feitas no painel |
+| `OLHY_CONFIG` | Configuration file path (default `config/gateway.yaml`) |
+| `OLHY_ADMIN_TOKEN` | Admin token; overrides the file value |
+| `OLHY_PROXY_LISTEN` | Proxy listen address |
+| `OLHY_ADMIN_LISTEN` | Console listen address |
+| `OLHY_REDIS_URL` | Redis URL (shared rate limit/cache) |
+| `OLHY_PERSIST` | `false` disables persisting console changes |
 | `OLHY_LOG_LEVEL` | `debug`, `info`, `warn`, `error` |
-| `OLHY_LOG_FORMAT` | `json` (padrão) ou `text` |
+| `OLHY_LOG_FORMAT` | `json` (default) or `text` |
 
-O token é obrigatório, exceto quando `admin.allow_insecure: true` é usado em desenvolvimento. **Com token definido, ele é sempre exigido** — `allow_insecure` não abre o painel.
+The token is mandatory, except when `admin.allow_insecure: true` is used in
+development. **When a token is set it is always required** — `allow_insecure`
+does not open the console.
 
-### Rotas públicas e privadas
+### Public and private routes
 
-`visibility: public` é o padrão. `visibility: private` obriga a presença de ao menos um plugin de autenticação (`key-auth`, `basic-auth`, `jwt`, `hmac-auth` ou `mtls-auth`) na rota, herdado do serviço/global ou declarado nela. Rotas privadas sem autenticação impedem a aplicação da configuração.
+`visibility: public` is the default. `visibility: private` requires at least one
+authentication plugin (`key-auth`, `basic-auth`, `jwt`, `hmac-auth` or
+`mtls-auth`) on the route, inherited from the service/global scope or declared
+on the route itself. Private routes without authentication prevent the
+configuration from being applied.
 
-### Métodos aceitos
+### Accepted methods
 
-Use `methods` para restringir a rota. Sem `methods`, qualquer método é aceito pelo roteador (os plugins ainda podem recusar). Para CORS, inclua `OPTIONS` na rota ou trate o preflight em um serviço anterior.
+Use `methods` to restrict a route. Without `methods`, the router accepts any
+method (plugins may still reject). For CORS, include `OPTIONS` on the route or
+handle preflight in an earlier service.
 
 ## Plugins
 
-Ordem de execução por prioridade (requisição) e a mesma ordem em sentido inverso para a resposta quando aplicável.
+Execution order follows priority (requests) and the reverse order for responses
+where applicable.
 
-| Plugin | Principais campos |
+| Plugin | Main fields |
 |---|---|
 | `request-id` | `header` |
 | `ip-acl` | `allow`, `deny` (CIDRs) |
 | `key-auth` | `key_names`, `query_param`, `hide_credentials` |
 | `basic-auth` | `realm`, `hide_credentials` |
-| `jwt` | `secret` ou `public_key` ou `jwks_url`, `algorithm`, `issuer`, `audience`, `require_exp`, `leeway` |
+| `jwt` | `secret` or `public_key` or `jwks_url`, `algorithm`, `issuer`, `audience`, `require_exp`, `leeway` |
 | `hmac-auth` | `mode` (`verify`, `sign`, `both`), `header`, `key_header`, `timestamp_header`, `clock_skew`, `sign_body`, `key_id`, `secret` |
 | `mtls-auth` | `require_consumer`, `trust_forwarded_header` |
 | `rate-limit` | `limit`, `window`, `key` (`ip`, `header`, `consumer`), `policy` (`local`, `redis`), `fail_open` |
@@ -189,93 +216,105 @@ Ordem de execução por prioridade (requisição) e a mesma ordem em sentido inv
 | `cors` | `origins`, `methods`, `headers`, `expose_headers`, `credentials`, `max_age` |
 | `cache` | `ttl`, `strategy` (`memory`, `redis`), `methods`, `status_codes`, `vary_headers`, `cache_control`, `cache_authorized` |
 | `response-redact` | `fields` (`password`, `user.cpf`, `items[].token`), `mode` (`mask`, `remove`, `hash`), `replacement` |
-| `response-encryption` | `public_key` (PEM RSA), `key_id`, `content_types`, `min_length` |
+| `response-encryption` | `public_key` (RSA PEM), `key_id`, `content_types`, `min_length` |
 | `response-signature` | `secret`, `header`, `timestamp_header` |
 
-Consumidores guardam credenciais:
+Consumers hold credentials:
 
 ```yaml
 consumers:
-  - username: app-mobile
+  - username: mobile-app
     custom_id: app-001
-    key_auth: ["chave-1"]
+    key_auth: ["key-1"]
     basic_auth:
       - username: app
-        password: segredo
+        password: secret
     jwt:
       - key: issuer-1
-        secret: segredo-hs256
+        secret: hs256-secret
     hmac:
       - key_id: billing-v1
-        secret: segredo-hmac
+        secret: hmac-secret
     plugins:
       - name: rate-limit
         config: { limit: 300, window: 1m, key: consumer }
 ```
 
-### Assinatura HMAC de saída
+### Outbound HMAC signing
 
-Com `hmac-auth` em `mode: sign`, o gateway assina a requisição para o upstream:
+With `hmac-auth` in `mode: sign`, the gateway signs the request to the upstream:
 
-- `X-Olhy-Key-Id`: identificador da chave;
-- `X-Olhy-Timestamp`: epoch em segundos;
-- `X-Olhy-Signature`: `sha256=` + HMAC-SHA256 hexadecimal.
+- `X-Gateway-Key-Id`: key identifier;
+- `X-Gateway-Timestamp`: epoch in seconds;
+- `X-Gateway-Signature`: `sha256=` + HMAC-SHA256 hex.
 
-String canônica: `MÉTODO\nCAMINHO\nQUERY\nTIMESTAMP\nSHA256(corpo)`. O caminho é o da requisição recebida pelo gateway (antes de `strip_path`). Com `sign_body: true` o corpo é lido e assinado.
+Canonical string: `METHOD\nPATH\nQUERY\nTIMESTAMP\nSHA256(body)`. PATH is the path
+received by the gateway (before `strip_path`). With `sign_body: true` the body is
+read and signed. All header names are configurable.
 
-### Criptografia de resposta
+### Response encryption
 
-`response-encryption` gera uma chave AES-256 por resposta, criptografa o corpo em GCM e encripta a chave AES com RSA-OAEP usando a chave pública configurada. O cliente recebe um envelope JSON:
+`response-encryption` generates an AES-256 key per response, encrypts the body
+with GCM and encrypts the AES key with RSA-OAEP using the configured public key.
+The client receives a JSON envelope:
 
 ```json
 {
   "alg": "RSA-OAEP-256+A256GCM",
-  "key_id": "cliente-1",
+  "key_id": "client-1",
   "encrypted_key": "base64",
   "iv": "base64",
   "data": "base64"
 }
 ```
 
-O cliente descriptografa `encrypted_key` com a chave privada RSA e `data` com AES-256-GCM usando `iv`. Guarde a chave privada no cliente, nunca no gateway.
+The client decrypts `encrypted_key` with the RSA private key and `data` with
+AES-256-GCM using `iv`. Keep the private key on the client, never on the gateway.
 
-## Painel administrativo
+## Admin console
 
-Abra `http://localhost:8001`, informe o token e use as seções: visão geral, rotas, serviços, upstreams, consumidores, plugins, erros, configuração e aparência.
+Open `http://localhost:8001`, enter the token and use the sections: overview,
+routes, services, upstreams, consumers, plugins, errors, configuration and
+appearance.
 
-- O token fica apenas em `sessionStorage` da aba; não é gravado pelo servidor.
-- A configuração é editada como YAML, validada e aplicada em quente. O token administrativo e a senha do Redis são preservados quando o campo vai vazio.
-- A seção **Erros** mostra as capturas de telemetria com status, rota, alvo, request id e headers sensíveis mascarados.
-- **Aparência** altera título, logotipo e cor de destaque do console (a cor é aplicada como variável CSS).
-- A troca de token invalida o token anterior imediatamente; o novo valor aparece uma única vez.
+- The token lives only in the tab's `sessionStorage`; the server never stores it.
+- Configuration is edited as YAML, validated and hot-applied. The admin token and
+  Redis password are preserved when their fields are submitted empty.
+- **Errors** shows telemetry captures with status, route, target, request id and
+  sensitive headers masked.
+- **Appearance** changes the console title, logo and accent colour (applied as a
+  CSS variable).
+- Rotating the token invalidates the previous one immediately; the new value is
+  shown only once.
 
-### API administrativa
+### Admin API
 
-Todas as rotas abaixo exigem `Authorization: Bearer <token>` (exceto `/health`, `/ready` e `/api/v1/public/ui`).
+Every route below requires `Authorization: Bearer <token>` (except `/health`,
+`/ready` and `/api/v1/public/ui`).
 
-| Método | Caminho | Descrição |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/health` | liveness sem autenticação |
-| GET | `/ready` | readiness com build atual |
-| GET | `/metrics` | métricas Prometheus |
-| GET | `/api/v1/overview` | resumo com contadores |
-| GET | `/api/v1/status` | estado do controle |
-| GET | `/api/v1/config` | configuração atual (segredos mascarados) |
-| PUT/POST | `/api/v1/config` | valida, aplica e persiste |
-| POST | `/api/v1/config/validate` | valida sem aplicar |
-| POST | `/api/v1/config/reload` | recarrega o arquivo do disco |
-| GET | `/api/v1/config/export` | exporta YAML (`?secrets=1` inclui segredos) |
-| GET | `/api/v1/routes` | rotas e plugins efetivos |
-| GET | `/api/v1/services` | serviços e alvos |
-| GET | `/api/v1/upstreams` | upstreams, alvos e health checks |
-| GET | `/api/v1/consumers` | consumidores (sem credenciais) |
-| GET | `/api/v1/plugins` | plugins disponíveis e em uso |
-| GET | `/api/v1/telemetry/errors` | lista com `q`, `status`, `route`, `level`, `since`, `limit` |
-| GET | `/api/v1/telemetry/errors/{id}` | detalhe de um erro |
-| DELETE | `/api/v1/telemetry/errors` | limpa a telemetria |
-| GET | `/api/v1/telemetry/summary` | agregados |
-| POST | `/api/v1/ui` | título, logotipo e cor |
-| POST | `/api/v1/admin/token/rotate` | gera novo token |
+| GET | `/health` | unauthenticated liveness |
+| GET | `/ready` | readiness with current build |
+| GET | `/metrics` | Prometheus metrics |
+| GET | `/api/v1/overview` | summary with counters |
+| GET | `/api/v1/status` | control state |
+| GET | `/api/v1/config` | current configuration (secrets masked) |
+| PUT/POST | `/api/v1/config` | validate, apply and persist |
+| POST | `/api/v1/config/validate` | validate without applying |
+| POST | `/api/v1/config/reload` | reload the file from disk |
+| GET | `/api/v1/config/export` | export YAML (`?secrets=1` includes secrets) |
+| GET | `/api/v1/routes` | routes and effective plugins |
+| GET | `/api/v1/services` | services and targets |
+| GET | `/api/v1/upstreams` | upstreams, targets and health checks |
+| GET | `/api/v1/consumers` | consumers (without credentials) |
+| GET | `/api/v1/plugins` | available and in-use plugins |
+| GET | `/api/v1/telemetry/errors` | list with `q`, `status`, `route`, `level`, `since`, `limit` |
+| GET | `/api/v1/telemetry/errors/{id}` | single error detail |
+| DELETE | `/api/v1/telemetry/errors` | clear telemetry |
+| GET | `/api/v1/telemetry/summary` | aggregates |
+| POST | `/api/v1/ui` | title, logo and colour |
+| POST | `/api/v1/admin/token/rotate` | generate a new token |
 
 ### CLI
 
@@ -291,58 +330,66 @@ olhyctl config get > backup.yaml
 olhyctl config validate -f gateway.yaml
 olhyctl config apply -f gateway.yaml
 olhyctl config reload
-olhyctl ui -title "Gateway Olhy" -logo OLHY -accent "#1d4ed8"
+olhyctl ui -title "My Gateway" -logo GW -accent "#1d4ed8"
 olhyctl token rotate
 ```
 
-## Operação
+## Operations
 
-- `SIGINT`/`SIGTERM`: shutdown gracioso respeitando `gateway.shutdown_timeout`.
-- `SIGHUP`: recarrega o arquivo de configuração do disco.
-- Mudanças em `proxy_listen`, `admin_listen` ou TLS são aplicadas apenas após reinício; o painel avisa.
-- A configuração aplicada em quente nunca derruba requisições em andamento: cada snapshot tem contagem de referências e só libera conexões/health checks quando o último request termina.
-- Sem Redis, rate limit e cache são locais ao processo. Com múltiplas réplicas, use `redis.url` e `policy: redis`.
+- `SIGINT`/`SIGTERM`: graceful shutdown honouring `gateway.shutdown_timeout`.
+- `SIGHUP`: reload the configuration file from disk.
+- Changes to `proxy_listen`, `admin_listen` or TLS only apply after a restart; the
+  console warns about this.
+- A hot-applied configuration never drops in-flight requests: each snapshot is
+  reference counted and only releases connections/health checks when the last
+  request finishes.
+- Without Redis, rate limit and cache are local to the process. With multiple
+  replicas, use `redis.url` and `policy: redis`.
 
-## Telemetria
+## Telemetry
 
-Erros 4xx (opcional) e 5xx são gravados em memória (máximo `max_entries`) e em JSONL com rotação por tamanho (`max_file_mb`). O arquivo é `0600`. Headers como `Authorization`, `Cookie` e `X-API-Key` são substituídos por `[redacted]`. Query strings com `token`, `apikey`, `secret`, `password` e `signature` são mascaradas no caminho registrado.
+4xx (optional) and 5xx errors are stored in memory (up to `max_entries`) and in
+JSONL with size-based rotation (`max_file_mb`). The file is `0600`. Headers such
+as `Authorization`, `Cookie` and `X-API-Key` are replaced with `[redacted]`. Query
+strings containing `token`, `apikey`, `secret`, `password` and `signature` are
+masked in the recorded path.
 
-## Comparação com Kong
+## Comparison with Kong
 
-| Aspecto | Olhy Gateway | Kong |
+| Aspect | Olhy Gateway | Kong |
 |---|---|---|
-| Linguagem | Go, binário único | Lua/OpenResty |
-| Configuração | arquivo YAML/JSON + admin API | banco ou declarativa (decK) |
-| Plugins | embutidos, sem runtime externo | ecossistema grande, plugins Lua/Go |
-| Painel | console embutido em português | Kong Manager (Enterprise) ou externo |
-| Dependências | nenhuma obrigatória; Redis opcional | PostgreSQL/Redis/conforme uso |
-| Extensibilidade | interface Go compilada no binário | plugins carregados em runtime |
+| Language | Go, single binary | Lua/OpenResty |
+| Configuration | YAML/JSON file + admin API | database or declarative (decK) |
+| Plugins | built in, no external runtime | large ecosystem, Lua/Go plugins |
+| Console | built-in console | Kong Manager (Enterprise) or external |
+| Dependencies | none required; Redis optional | PostgreSQL/Redis/as needed |
+| Extensibility | Go interface compiled into the binary | plugins loaded at runtime |
 
-O objetivo não é compatibilidade com o formato do Kong, e sim entregar o caminho
-crítico de um gateway com menos peças móveis e operação simples.
+The goal is not Kong format compatibility, but delivering the critical gateway
+path with fewer moving parts and simple operation.
 
-## Estrutura
+## Layout
 
 ```
-cmd/gateway          binário principal
-cmd/olhyctl          CLI administrativa
-internal/config      modelo, defaults e validação
-internal/router      correspondência de rotas
-internal/balancer    algoritmos e saúde passiva
-internal/health      health checks ativos
-internal/plugin      contrato, cadeia, consumidores e helpers
-internal/plugins     implementações dos plugins
-internal/runtime     compilação da config e troca de snapshots
-internal/proxy       data plane HTTP
-internal/telemetry   captura e persistência de erros
-internal/admin       API e console embutido
-internal/control     aplicação/validação/persistência
-internal/server      listeners, TLS e shutdown
+cmd/gateway          main binary
+cmd/olhyctl          admin CLI
+internal/config      model, defaults and validation
+internal/router      route matching
+internal/balancer    algorithms and passive health
+internal/health      active health checks
+internal/plugin      contract, chain, consumers and helpers
+internal/plugins     plugin implementations
+internal/runtime     config compilation and snapshot swap
+internal/proxy       HTTP data plane
+internal/telemetry   error capture and persistence
+internal/admin       API and built-in console
+internal/control     apply/validate/persist
+internal/server      listeners, TLS and shutdown
 internal/{cache,redis,ratelimit,jwt,metrics,store,logging,version}
-config/              exemplos de configuração
+config/              example configuration
 ```
 
-## Desenvolvimento
+## Development
 
 ```bash
 gofmt -w .
@@ -351,30 +398,34 @@ go test ./...
 go test -race ./...
 ```
 
-Testes de integração cobrem proxy, autenticação por chave, rate limit, cache, redaction, HMAC, telemetria, admin API, rotação de token e troca de configuração.
+Integration tests cover the proxy, key auth, rate limit, cache, redaction, HMAC,
+telemetry, admin API, token rotation and configuration swap.
 
-## Contribuindo
+## Contributing
 
-O projeto é aberto a qualquer pessoa: issues com bug ou proposta, pull request
-com correção, plugin novo ou melhoria de documentação. Antes de abrir um PR:
+The project is open to anyone: issues with bugs or proposals, pull requests with
+fixes, new plugins or documentation improvements. Before opening a PR:
 
 ```bash
 make check     # gofmt + go vet + go test
-make test-race # quando mexer em concorrência
+make test-race # when touching concurrency
 ```
 
-Mantenha o estilo do código existente, escreva teste para o comportamento novo e
-não inclua segredo real em configuração, teste ou exemplo. Mudanças de contrato
-(configuração, admin API, headers de plugin) precisam atualizar o README e
-`config/gateway.example.yaml` na mesma tarefa.
+Keep the existing code style, add tests for new behaviour and never include real
+secrets in configuration, tests or examples. Contract changes (configuration,
+admin API, plugin headers) must update the README and
+`config/gateway.example.yaml` in the same change.
 
-Para vulnerabilidades, siga o [`SECURITY.md`](SECURITY.md) — não abra issue
-pública.
+For vulnerabilities, follow [`SECURITY.md`](SECURITY.md) — do not open a public
+issue. This project follows the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
 
-## Segurança
+## Security
 
-Leia [`SECURITY.md`](SECURITY.md). Em resumo: rode o painel em rede privada ou atrás de mTLS, use token forte, mantenha o arquivo de configuração em `0600`, configure `trusted_proxies` apenas com redes confiáveis e nunca commite `config/gateway.yaml`.
+Read [`SECURITY.md`](SECURITY.md). In short: run the console on a private network
+or behind mTLS, use a strong token, keep the configuration file at `0600`, set
+`trusted_proxies` only to trusted networks and never commit
+`config/gateway.yaml`.
 
-## Licença
+## License
 
-MIT. Veja [`LICENSE`](LICENSE).
+MIT. See [`LICENSE`](LICENSE).

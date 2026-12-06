@@ -1,0 +1,54 @@
+name: Feature request
+description: Propose a capability, plugin or behaviour change.
+title: "feat: "
+labels: ["enhancement", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the problem before the solution. Small, focused proposals are
+        easier to evaluate.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do that is hard or impossible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How would you like it to work? Include configuration examples if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds, other gateways, or why they do not fit.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Proxy / data plane
+        - Routing
+        - Balancer / health check
+        - Authentication / security
+        - Plugin
+        - Admin API
+        - Console
+        - CLI (olhyctl)
+        - Configuration
+        - Telemetry / metrics
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      options:
+        - label: I am willing to open a pull request for this.
