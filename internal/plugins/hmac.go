@@ -20,9 +20,9 @@ func init() {
 		p := &hmacAuth{
 			base:        base{name: "hmac-auth", priority: 33},
 			mode:        strings.ToLower(plugin.String(raw, "mode", "verify")),
-			header:      plugin.String(raw, "header", "X-Olhy-Signature"),
-			keyHeader:   plugin.String(raw, "key_header", "X-Olhy-Key-Id"),
-			tsHeader:    plugin.String(raw, "timestamp_header", "X-Olhy-Timestamp"),
+			header:      plugin.String(raw, "header", "X-Gateway-Signature"),
+			keyHeader:   plugin.String(raw, "key_header", "X-Gateway-Key-Id"),
+			tsHeader:    plugin.String(raw, "timestamp_header", "X-Gateway-Timestamp"),
 			clockSkew:   plugin.Duration(raw, "clock_skew", 5*time.Minute),
 			signBody:    plugin.Bool(raw, "sign_body", false),
 			maxBody:     plugin.Int(raw, "max_body", 2<<20),

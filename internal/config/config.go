@@ -311,7 +311,7 @@ func (c *Config) ApplyDefaults() {
 			c.Redis.Timeout = Duration(2 * time.Second)
 		}
 		if c.Redis.Prefix == "" {
-			c.Redis.Prefix = "olhy"
+			c.Redis.Prefix = "olhy-gateway"
 		}
 		if c.Redis.PoolSize <= 0 {
 			c.Redis.PoolSize = 32

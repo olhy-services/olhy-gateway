@@ -37,7 +37,7 @@ func init() {
 			keyID:        plugin.String(raw, "key_id", ""),
 			minLength:    plugin.Int(raw, "min_length", 0),
 			contentTypes: plugin.StringSlice(raw, "content_types", []string{"application/json"}),
-			prefix:       plugin.String(raw, "header_prefix", "X-Olhy-"),
+			prefix:       plugin.String(raw, "header_prefix", "X-Gateway-"),
 		}, nil
 	})
 	plugin.Register("response-signature", func(raw map[string]any, env *plugin.Env) (plugin.Instance, error) {
@@ -48,8 +48,8 @@ func init() {
 		return &responseSignature{
 			base:   base{name: "response-signature", priority: 94},
 			secret: []byte(secret),
-			header: plugin.String(raw, "header", "X-Olhy-Response-Signature"),
-			tsHdr:  plugin.String(raw, "timestamp_header", "X-Olhy-Response-Timestamp"),
+			header: plugin.String(raw, "header", "X-Gateway-Response-Signature"),
+			tsHdr:  plugin.String(raw, "timestamp_header", "X-Gateway-Response-Timestamp"),
 		}, nil
 	})
 }

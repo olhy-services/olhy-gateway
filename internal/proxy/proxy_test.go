@@ -284,9 +284,9 @@ func TestHMACAuth(t *testing.T) {
 		mac := hmac.New(sha256.New, []byte(sigSecret))
 		_, _ = mac.Write([]byte(canonical))
 		return map[string]string{
-			"X-Olhy-Key-Id":    keyID,
-			"X-Olhy-Timestamp": ts,
-			"X-Olhy-Signature": signature + hex.EncodeToString(mac.Sum(nil)),
+			"X-Gateway-Key-Id":    keyID,
+			"X-Gateway-Timestamp": ts,
+			"X-Gateway-Signature": signature + hex.EncodeToString(mac.Sum(nil)),
 		}
 	}
 

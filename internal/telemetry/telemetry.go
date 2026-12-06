@@ -384,7 +384,7 @@ func sanitizeHeaders(h map[string]string) map[string]string {
 
 func isSecretHeader(name string) bool {
 	switch strings.ToLower(name) {
-	case "authorization", "cookie", "set-cookie", "x-api-key", "apikey", "x-admin-token", "proxy-authorization", "x-olhy-signature":
+	case "authorization", "cookie", "set-cookie", "x-api-key", "apikey", "x-admin-token", "proxy-authorization", "x-gateway-signature":
 		return true
 	}
 	return false

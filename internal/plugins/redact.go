@@ -67,7 +67,7 @@ func (p *responseRedact) OnResponse(ctx *plugin.Context) error {
 		return nil
 	}
 	if len(ctx.Resp.Body) > p.maxBody {
-		ctx.Resp.Header.Set("X-Olhy-Redacted", "skipped")
+		ctx.Resp.Header.Set("X-Gateway-Redacted", "skipped")
 		return nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(ctx.Resp.Body))
@@ -86,7 +86,7 @@ func (p *responseRedact) OnResponse(ctx *plugin.Context) error {
 	}
 	ctx.Resp.Body = out
 	ctx.Resp.Header.Set("Content-Length", itoa(len(out)))
-	ctx.Resp.Header.Set("X-Olhy-Redacted", "true")
+	ctx.Resp.Header.Set("X-Gateway-Redacted", "true")
 	return nil
 }
 

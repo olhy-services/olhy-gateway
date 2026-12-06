@@ -199,7 +199,7 @@ func (m *Manager) build(cfg *config.Config) (*Snapshot, error) {
 		snap.Redis = client
 	}
 
-	redisPrefix := "olhy"
+	redisPrefix := "olhy-gateway"
 	if cfg.Redis != nil && cfg.Redis.Prefix != "" {
 		redisPrefix = cfg.Redis.Prefix
 	}
