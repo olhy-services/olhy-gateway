@@ -500,8 +500,8 @@ func (c *Config) Validate() error {
 	var issues []string
 	add := func(format string, args ...any) { issues = append(issues, fmt.Sprintf(format, args...)) }
 
-	if !c.Admin.Disabled && c.Admin.Token == "" && !c.Admin.AllowInsecure {
-		add("admin.token is required (set OLHY_ADMIN_TOKEN) or set admin.allow_insecure: true for local development")
+	if !c.Admin.Disabled && c.Admin.Token == "" {
+		add("admin.token is required (set OLHY_ADMIN_TOKEN) when admin is enabled")
 	}
 	validateListen := func(field, addr string) {
 		if addr == "" {

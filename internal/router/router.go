@@ -6,6 +6,7 @@ package router
 import (
 	"fmt"
 	"net/http"
+	stdpath "path"
 	"regexp"
 	"sort"
 	"strings"
@@ -128,12 +129,28 @@ func New(routes []Route) (*Router, error) {
 // Routes returns the number of compiled routes.
 func (r *Router) Len() int { return len(r.routes) }
 
+// cleanRequestPath normalizes dot-segments ('.' and '..') before route
+// matching and upstream forwarding so traversal sequences cannot bypass
+// prefix-scoped authentication plugins.
+func cleanRequestPath(raw string) string {
+	if raw == "" {
+		return "/"
+	}
+	hasTrailingSlash := len(raw) > 1 && strings.HasSuffix(raw, "/")
+	cleaned := stdpath.Clean("/" + strings.TrimPrefix(raw, "/"))
+	if hasTrailingSlash && cleaned != "/" && !strings.HasSuffix(cleaned, "/") {
+		cleaned += "/"
+	}
+	return cleaned
+}
+
 // Match finds the most specific route for a request.
 func (r *Router) Match(req Request) (Match, bool) {
 	host := normalizeHost(req.Host)
+	normalizedPath := cleanRequestPath(req.Path)
 	key := ""
 	if r.cache != nil {
-		key = req.Method + "\x00" + host + "\x00" + req.Path
+		key = req.Method + "\x00" + host + "\x00" + normalizedPath
 		if m, ok := r.cache.get(key); ok {
 			return m, true
 		}
@@ -149,7 +166,7 @@ func (r *Router) Match(req Request) (Match, bool) {
 		if !c.matchHeaders(req.Header) {
 			continue
 		}
-		upstreamPath, pattern, ok := c.matchPath(req.Path)
+		upstreamPath, pattern, ok := c.matchPath(normalizedPath)
 		if !ok {
 			continue
 		}

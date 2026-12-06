@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	stdpath "path"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -85,6 +86,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.reject(snap, rec, r, start, http.StatusNotFound, "no route matched")
 		return
 	}
+
+	// Strip client-supplied consumer identity headers before auth plugins run so
+	// unauthenticated routes never forward spoofed consumer headers upstream.
+	r.Header.Del("X-Consumer-Username")
+	r.Header.Del("X-Consumer-Custom-Id")
+	r.Header.Del("X-Consumer-Id")
 
 	ctx := plugin.NewContext(rec, r, route.Config.Name, route.Service.Config.Name, route.Service.Upstream, "", clientIP)
 	ctx.Start = start
@@ -785,10 +792,12 @@ func joinPath(parts ...string) string {
 	if out == "" {
 		return "/"
 	}
-	if !strings.HasPrefix(out, "/") {
-		return "/" + out
+	hasTrailingSlash := len(out) > 1 && strings.HasSuffix(out, "/")
+	cleaned := stdpath.Clean("/" + strings.TrimPrefix(out, "/"))
+	if hasTrailingSlash && cleaned != "/" && !strings.HasSuffix(cleaned, "/") {
+		cleaned += "/"
 	}
-	return out
+	return cleaned
 }
 
 func joinQuery(base, incoming string) string {
@@ -808,7 +817,13 @@ func flattenHeaders(h http.Header) map[string]string {
 	}
 	out := make(map[string]string, len(h))
 	for name, values := range h {
-		if len(values) > 0 {
+		if len(values) == 0 {
+			continue
+		}
+		switch strings.ToLower(name) {
+		case "authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "x-admin-token", "x-hmac-signature", "x-signature":
+			out[name] = "[redacted]"
+		default:
 			out[name] = strings.Join(values, ", ")
 		}
 	}

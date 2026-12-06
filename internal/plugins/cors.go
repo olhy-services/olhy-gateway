@@ -10,13 +10,22 @@ import (
 
 func init() {
 	plugin.Register("cors", func(raw map[string]any, env *plugin.Env) (plugin.Instance, error) {
+		origins := plugin.StringSlice(raw, "origins", []string{"*"})
+		credentials := plugin.Bool(raw, "credentials", false)
+		if credentials {
+			for _, o := range origins {
+				if strings.TrimSpace(o) == "*" {
+					return nil, errConfig("cors", "wildcard origin '*' cannot be combined with credentials: true")
+				}
+			}
+		}
 		return &cors{
 			base:          base{name: "cors", priority: 10},
-			origins:       plugin.StringSlice(raw, "origins", []string{"*"}),
+			origins:       origins,
 			methods:       plugin.StringSlice(raw, "methods", []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}),
 			headers:       plugin.StringSlice(raw, "headers", nil),
 			exposeHeaders: plugin.StringSlice(raw, "exposed_headers", nil),
-			credentials:   plugin.Bool(raw, "credentials", false),
+			credentials:   credentials,
 			maxAge:        plugin.Int(raw, "max_age", 3600),
 		}, nil
 	})

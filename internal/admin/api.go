@@ -67,7 +67,7 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		overview["build_id"] = snap.BuildID
 	}
 	if cfg != nil {
-		overview["auth_required"] = cfg.Admin.Token != "" || !cfg.Admin.AllowInsecure
+		overview["auth_required"] = true
 	}
 	writeJSON(w, http.StatusOK, overview)
 }

@@ -198,17 +198,22 @@ func ValidateClaims(t *Token, opts Options) error {
 	if leeway < 0 {
 		leeway = 0
 	}
-	if opts.RequireExp {
-		if _, ok := t.Claims["exp"]; !ok {
-			return fmt.Errorf("%w: exp claim required", ErrInvalid)
+	if _, hasExp := t.Claims["exp"]; hasExp {
+		exp, ok := NumericClaim(t.Claims, "exp")
+		if !ok {
+			return fmt.Errorf("%w: exp claim must be numeric", ErrInvalid)
 		}
-	}
-	if exp, ok := NumericClaim(t.Claims, "exp"); ok {
 		if now.After(time.Unix(exp, 0).Add(leeway)) {
 			return fmt.Errorf("%w: token expired", ErrInvalid)
 		}
+	} else if opts.RequireExp {
+		return fmt.Errorf("%w: exp claim required", ErrInvalid)
 	}
-	if nbf, ok := NumericClaim(t.Claims, "nbf"); ok {
+	if _, hasNbf := t.Claims["nbf"]; hasNbf {
+		nbf, ok := NumericClaim(t.Claims, "nbf")
+		if !ok {
+			return fmt.Errorf("%w: nbf claim must be numeric", ErrInvalid)
+		}
 		if now.Add(leeway).Before(time.Unix(nbf, 0)) {
 			return fmt.Errorf("%w: token not valid yet", ErrInvalid)
 		}

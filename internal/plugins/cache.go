@@ -85,7 +85,7 @@ func (p *cachePlugin) OnRequest(ctx *plugin.Context) error {
 	if !p.methods[ctx.R.Method] {
 		return nil
 	}
-	if !p.cacheAuth && (ctx.R.Header.Get("Authorization") != "" || ctx.R.Header.Get("Cookie") != "") {
+	if !p.cacheAuth && (ctx.Consumer != nil || ctx.R.Header.Get("Authorization") != "" || ctx.R.Header.Get("Cookie") != "" || ctx.R.Header.Get("X-API-Key") != "") {
 		ctx.Vars["cache_status"] = "bypass"
 		return nil
 	}
@@ -167,6 +167,11 @@ func (p *cachePlugin) key(ctx *plugin.Context) string {
 	var b strings.Builder
 	b.WriteString(p.namespace)
 	b.WriteByte('|')
+	if ctx.Consumer != nil {
+		b.WriteString("consumer:")
+		b.WriteString(ctx.Consumer.Username)
+		b.WriteByte('|')
+	}
 	b.WriteString(ctx.R.Method)
 	b.WriteByte('|')
 	b.WriteString(ctx.R.Host)

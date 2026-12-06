@@ -13,7 +13,7 @@ import (
 
 func baseConfig() *config.Config {
 	cfg := config.Default()
-	cfg.Admin.AllowInsecure = true
+	cfg.Admin.Token = "test-admin-token"
 	cfg.Upstreams = []config.Upstream{{
 		Name:    "api",
 		Targets: []config.Target{{URL: "http://127.0.0.1:9000"}},

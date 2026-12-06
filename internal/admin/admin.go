@@ -183,7 +183,7 @@ func (s *Server) handlePublicUI(w http.ResponseWriter, r *http.Request) {
 		resp["title"] = cfg.UI.Title
 		resp["logo_text"] = cfg.UI.LogoText
 		resp["accent"] = cfg.UI.Accent
-		resp["auth_required"] = cfg.Admin.Token != "" || !cfg.Admin.AllowInsecure
+		resp["auth_required"] = true
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -193,25 +193,13 @@ func (s *Server) adminConfig() *config.Config {
 }
 
 func (s *Server) authRequired() bool {
-	cfg := s.adminConfig()
-	if cfg == nil {
-		return true
-	}
-	if cfg.Admin.Disabled {
-		return true
-	}
-	return cfg.Admin.Token != "" || !cfg.Admin.AllowInsecure
+	// Fail-closed: o painel administrativo sempre exige credencial válida.
+	return true
 }
 
 func (s *Server) validToken(given string) bool {
 	cfg := s.adminConfig()
-	if cfg == nil {
-		return false
-	}
-	if cfg.Admin.AllowInsecure && cfg.Admin.Token == "" {
-		return true
-	}
-	if cfg.Admin.Token == "" {
+	if cfg == nil || cfg.Admin.Token == "" {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(given), []byte(cfg.Admin.Token)) == 1

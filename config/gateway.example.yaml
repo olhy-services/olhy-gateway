@@ -6,7 +6,7 @@ version: "1"
 
 gateway:
   proxy_listen: ":8080"
-  admin_listen: ":8001"
+  admin_listen: "127.0.0.1:8001"
   read_header_timeout: 10s
   read_timeout: 60s
   write_timeout: 60s
@@ -27,10 +27,8 @@ gateway:
     - 192.168.0.0/16
 
 admin:
-  # token: "defina-por-OLHY_ADMIN_TOKEN"
-  # Somente para desenvolvimento local sem token. Com token definido, ele é
-  # sempre exigido — allow_insecure não abre o painel.
-  allow_insecure: true
+  # Defina via ambiente OLHY_ADMIN_TOKEN (obrigatório quando admin está ativo).
+  allow_insecure: false
   cors_origins: []
 
 ui:
