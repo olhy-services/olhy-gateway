@@ -1,21 +1,25 @@
 # Security Policy
 
-## Supported Versions
+## Status
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Este repositório é um **esqueleto congelado**, sem versões suportadas e sem uso
+em produção. Não há correções de segurança sendo publicadas para ele.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+## Como reportar
 
-## Reporting a Vulnerability
+Não abra issue pública para vulnerabilidades. Use o canal privado do GitHub:
 
-Use this section to tell people how to report a vulnerability.
+1. Acesse a aba **Security** do repositório.
+2. Clique em **Report a vulnerability**.
+3. Descreva o problema, o impacto e, se possível, um passo a passo de reprodução.
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Alternativa: envie e-mail para `security@olhy.com.br` com o assunto
+`olhy-gateway: vulnerabilidade`.
+
+Você recebe uma confirmação de recebimento; o prazo de resposta depende da
+disponibilidade da equipe, já que o projeto está parado.
+
+## Escopo
+
+O código em `main` é histórico. Se o projeto for retomado, esta política é
+reescrita junto com a primeira versão utilizável.
