@@ -1,0 +1,8 @@
+.git
+.gitignore
+bin/
+.data/
+*.log
+config/gateway.yaml
+config/gateway.local.yaml
+coverage.out

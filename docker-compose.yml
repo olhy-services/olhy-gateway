@@ -1,26 +1,33 @@
-version: '3.8'
-
 services:
-  api-gateway:
-    build: .
+  gateway:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-0.1.0}
+        COMMIT: ${COMMIT:-dev}
+    image: olhy-gateway:dev
     ports:
-      - "5000:5000"
+      - "8080:8080"
+      - "8001:8001"
     environment:
-      - NODE_ENV=production
-      - PORT=5000
-      - REDIS_URL=redis://redis:6379
-      - DATABASE_URL=file:./prisma/dev.db
-      - JWT_SECRET=${JWT_SECRET:?defina JWT_SECRET no ambiente ou em um .env}
-    depends_on:
-      - redis
+      OLHY_ADMIN_TOKEN: ${OLHY_ADMIN_TOKEN:-dev-token-change-me}
+      OLHY_CONFIG: /data/gateway.yaml
+      OLHY_LOG_FORMAT: text
     volumes:
-      - .:/app
-      - /app/node_modules
+      - gateway-data:/data
+    depends_on:
+      - whoami
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/olhyctl", "-url", "http://127.0.0.1:8001", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
-  redis:
-    image: redis:alpine
-    ports:
-      - "6379:6379"
+  whoami:
+    image: traefik/whoami:v1.10.0
+    restart: unless-stopped
 
 volumes:
-  redis_data:
+  gateway-data:

@@ -1,13 +1,11 @@
-node_modules
-# Keep environment variables out of version control
+bin/
+dist/
+.data/
+coverage.out
+*.test
+*.prof
+*.log
+config/gateway.yaml
+config/gateway.local.yaml
 .env
-
-/prisma/migrations
-/prisma/dev.db
-/logs
-/dist
-/src/generated/prisma
-
-/src/generated/prisma
-
-/generated/prisma
+.DS_Store

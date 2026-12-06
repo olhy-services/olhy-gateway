@@ -1,21 +1,41 @@
-# Base image
-FROM node:22-alpine
+# syntax=docker/dockerfile:1
 
-# Set working directory
-WORKDIR /app
+FROM golang:1.22-alpine AS build
 
-# Install dependencies
-COPY package.json yarn.lock* package-lock.json* pnpm-lock.yaml* ./
-RUN npm install
+ARG VERSION=0.1.0
+ARG COMMIT=dev
+ARG BUILD_DATE=unknown
 
-# Copy source code
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
 COPY . .
 
-# Build application
-RUN npm run build
+RUN CGO_ENABLED=0 go build -trimpath \
+      -ldflags "-s -w \
+        -X github.com/olhy-services/olhy-gateway/internal/version.Version=${VERSION} \
+        -X github.com/olhy-services/olhy-gateway/internal/version.Commit=${COMMIT} \
+        -X github.com/olhy-services/olhy-gateway/internal/version.BuildDate=${BUILD_DATE}" \
+      -o /out/olhy-gateway ./cmd/gateway
 
-# Expose port
-EXPOSE 5000
+RUN CGO_ENABLED=0 go build -trimpath \
+      -ldflags "-s -w" \
+      -o /out/olhyctl ./cmd/olhyctl
 
-# Start command
-CMD ["node", "dist/server.js"]
+FROM gcr.io/distroless/static-debian12:nonroot
+
+COPY --from=build --chown=nonroot:nonroot /out/olhy-gateway /usr/local/bin/olhy-gateway
+COPY --from=build --chown=nonroot:nonroot /out/olhyctl /usr/local/bin/olhyctl
+COPY --from=build --chown=nonroot:nonroot config/gateway.docker.yaml /data/gateway.yaml
+
+WORKDIR /data
+VOLUME ["/data"]
+
+EXPOSE 8080 8001
+
+USER nonroot:nonroot
+
+ENTRYPOINT ["/usr/local/bin/olhy-gateway"]
+CMD ["-config", "/data/gateway.yaml"]
