@@ -32,20 +32,56 @@
 
   <div id="app" class="layout is-hidden">
     <aside class="sidebar">
-      <div class="brand">
-        <span class="brand-mark" id="side-logo">OLHY</span>
-        <span class="brand-dot" aria-hidden="true"></span>
+      <div class="sidebar-top">
+        <div class="brand">
+          <span class="brand-mark" id="side-logo">OLHY</span>
+          <span class="brand-dot" aria-hidden="true"></span>
+        </div>
+        <button id="sidebar-toggle" class="icon-btn sidebar-toggle" type="button" aria-label="Recolher menu" aria-expanded="true" title="Recolher menu">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+        </button>
       </div>
       <nav class="nav" aria-label="Seções do console">
-        <button class="nav-item" data-view="overview">Visão geral</button>
-        <button class="nav-item" data-view="routes">Rotas</button>
-        <button class="nav-item" data-view="services">Serviços</button>
-        <button class="nav-item" data-view="upstreams">Upstreams</button>
-        <button class="nav-item" data-view="consumers">Consumidores</button>
-        <button class="nav-item" data-view="plugins">Plugins</button>
-        <button class="nav-item" data-view="errors">Erros</button>
-        <button class="nav-item" data-view="config">Configuração</button>
-        <button class="nav-item" data-view="appearance">Aparência</button>
+        <button class="nav-item" data-view="overview" title="Visão geral">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          <span class="nav-label">Visão geral</span>
+        </button>
+        <button class="nav-item" data-view="routes" title="Rotas">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2"/><path d="M6 17V9a4 4 0 0 1 4-4h8"/><path d="m15 2 3 3-3 3"/></svg>
+          <span class="nav-label">Rotas</span>
+        </button>
+        <button class="nav-item" data-view="services" title="Serviços">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="m4 7 8 4 8-4"/><path d="M12 11v10"/></svg>
+          <span class="nav-label">Serviços</span>
+        </button>
+        <button class="nav-item" data-view="upstreams" title="Upstreams">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>
+          <span class="nav-label">Upstreams</span>
+        </button>
+        <button class="nav-item" data-view="consumers" title="Consumidores">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+          <span class="nav-label">Consumidores</span>
+        </button>
+        <button class="nav-item" data-view="plugins" title="Plugins">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-12 0V8Z"/><path d="M12 17v4"/></svg>
+          <span class="nav-label">Plugins</span>
+        </button>
+        <button class="nav-item" data-view="errors" title="Erros">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z"/><path d="M12 9v5"/><path d="M12 17h.01"/></svg>
+          <span class="nav-label">Erros</span>
+        </button>
+        <button class="nav-item" data-view="topology" title="Topologia">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M7.2 10.9 16.8 6.1M7.2 13.1l9.6 4.8"/></svg>
+          <span class="nav-label">Topologia</span>
+        </button>
+        <button class="nav-item" data-view="config" title="Configuração">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+          <span class="nav-label">Configuração</span>
+        </button>
+        <button class="nav-item" data-view="appearance" title="Aparência">
+          <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h4a4 4 0 0 0 0-8h-4Z"/><path d="M7.5 10h.01M10 6.5h.01M14 6.5h.01"/></svg>
+          <span class="nav-label">Aparência</span>
+        </button>
       </nav>
       <div class="sidebar-foot">
         <span id="side-version" class="mono muted">—</span>

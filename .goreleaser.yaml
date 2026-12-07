@@ -1,0 +1,151 @@
+version: 2
+
+project_name: olhy-gateway
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: gateway
+    main: ./cmd/gateway
+    binary: olhy-gateway
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/olhy-services/olhy-gateway/internal/version.Version={{ .Version }}
+      - -X github.com/olhy-services/olhy-gateway/internal/version.Commit={{ .FullCommit }}
+      - -X github.com/olhy-services/olhy-gateway/internal/version.BuildDate={{ .Date }}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+  - id: olhyctl
+    main: ./cmd/olhyctl
+    binary: olhyctl
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/olhy-services/olhy-gateway/internal/version.Version={{ .Version }}
+      - -X github.com/olhy-services/olhy-gateway/internal/version.Commit={{ .FullCommit }}
+      - -X github.com/olhy-services/olhy-gateway/internal/version.BuildDate={{ .Date }}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: release
+    ids:
+      - gateway
+      - olhyctl
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE
+      - README.md
+      - SECURITY.md
+      - CHANGELOG.md
+      - config/gateway.example.yaml
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+sboms:
+  - artifacts: archive
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^ci:"
+      - "^chore:"
+      - "^style:"
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\(.+\))??!?:.+$'
+      order: 0
+    - title: Bug fixes
+      regexp: '^.*?fix(\(.+\))??!?:.+$'
+      order: 1
+    - title: Performance
+      regexp: '^.*?perf(\(.+\))??!?:.+$'
+      order: 2
+    - title: Other changes
+      order: 999
+
+dockers_v2:
+  - id: gateway
+    dockerfile: Dockerfile.release
+    ids:
+      - gateway
+      - olhyctl
+    images:
+      - ghcr.io/olhy-services/olhy-gateway
+    tags:
+      - "{{ .Version }}"
+      - "{{ if not .IsSnapshot }}latest{{ end }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    extra_files:
+      - config/gateway.docker.yaml
+    labels:
+      org.opencontainers.image.title: olhy-gateway
+      org.opencontainers.image.description: Open source API gateway written in Go
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.licenses: MIT
+    annotations:
+      org.opencontainers.image.title: olhy-gateway
+      org.opencontainers.image.description: Open source API gateway written in Go
+      org.opencontainers.image.source: https://github.com/olhy-services/olhy-gateway
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.version: "{{ .Version }}"
+      "index,manifest:org.opencontainers.image.licenses": MIT
+
+release:
+  github:
+    owner: olhy-services
+    name: olhy-gateway
+  draft: false
+  prerelease: auto
+  name_template: "v{{ .Version }}"
+  footer: |
+    ## Install
+
+    Binaries and checksums are attached above. The container image is available at
+    `ghcr.io/olhy-services/olhy-gateway:{{ .Version }}`.
+
+    ```bash
+    go install github.com/olhy-services/olhy-gateway/cmd/gateway@v{{ .Version }}
+    go install github.com/olhy-services/olhy-gateway/cmd/olhyctl@v{{ .Version }}
+    ```
+
+    Verify downloads with `sha256sum -c checksums.txt`.

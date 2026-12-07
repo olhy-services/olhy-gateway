@@ -1,8 +1,11 @@
 .git
 .gitignore
+.github
 bin/
+dist/
 .data/
 *.log
+*.prof
+coverage.out
 config/gateway.yaml
 config/gateway.local.yaml
-coverage.out

@@ -1,5 +1,8 @@
 /* Olhy Gateway console. Vanilla ES module: no build step, no external code. */
 
+import { confirmDialog, formDialog, infoDialog } from "/ui.js";
+import { mountTopology } from "/topology.js";
+
 const state = {
   token: sessionStorage.getItem("olhy_admin_token") || "",
   view: "overview",
@@ -57,6 +60,559 @@ function toast(message, isError = false) {
   node.classList.remove("is-hidden");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => node.classList.add("is-hidden"), 4200);
+}
+
+/* ------------------------------ Config helpers ------------------------------ */
+
+let configCache = null;
+
+function invalidateConfig() {
+  configCache = null;
+}
+
+async function getConfig(force = false) {
+  if (!force && configCache) return configCache;
+  const data = await api("/api/v1/config");
+  configCache = data.config;
+  return configCache;
+}
+
+async function applyConfig(config, message) {
+  const payload = await api("/api/v1/config", { method: "PUT", body: config });
+  invalidateConfig();
+  const warnings = (payload && payload.warnings) || [];
+  toast(warnings.length ? `${message} ${warnings.join(" ")}` : message);
+  await renderView(state.view);
+  return payload;
+}
+
+const DURATION_PATTERN = /^(?:0|\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|s|m|h))+$/;
+const AUTH_PLUGINS = new Set(["key-auth", "basic-auth", "jwt", "hmac-auth", "mtls-auth"]);
+const AUTH_OPTIONS = [
+  { value: "", label: "Nenhuma" },
+  { value: "key-auth", label: "Chave de API (key-auth)" },
+  { value: "basic-auth", label: "Basic auth" },
+  { value: "jwt", label: "JWT" },
+  { value: "hmac-auth", label: "HMAC" },
+  { value: "mtls-auth", label: "mTLS" },
+];
+const HTTP_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE", "CONNECT"]);
+
+function validateName(value, items, key, currentName) {
+  const name = String(value || "").trim();
+  if (!name) return "Campo obrigatório.";
+  if ((items || []).some((item) => item[key] === name && item[key] !== currentName)) {
+    return "Já existe um item com este nome.";
+  }
+  return "";
+}
+
+function validateDuration(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "Informe uma duração, por exemplo 5s ou 1m.";
+  if (!DURATION_PATTERN.test(raw)) return "Use uma duração como 500ms, 5s, 1m0s ou 1h.";
+  return "";
+}
+
+function authPluginsFor(plugins, selected) {
+  const kept = (plugins || []).filter((plugin) => !AUTH_PLUGINS.has(plugin.name));
+  if (!selected) return kept;
+  const existing = (plugins || []).find((plugin) => plugin.name === selected);
+  kept.push(existing ? { ...existing } : { name: selected });
+  return kept;
+}
+
+function splitList(raw) {
+  return String(raw || "")
+    .split(/[,\n]/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function splitLines(raw) {
+  return String(raw || "")
+    .split("\n")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+// Paths may contain regex with commas inside {1,3} or [a,b]; only split on
+// commas that are outside brackets.
+function splitPaths(raw) {
+  const out = [];
+  for (const line of String(raw || "").split("\n")) {
+    let depth = 0;
+    let current = "";
+    for (const char of line) {
+      if (char === "{" || char === "[") depth += 1;
+      if (char === "}" || char === "]") depth = Math.max(0, depth - 1);
+      if (char === "," && depth === 0) {
+        if (current.trim()) out.push(current.trim());
+        current = "";
+        continue;
+      }
+      current += char;
+    }
+    if (current.trim()) out.push(current.trim());
+  }
+  return out;
+}
+
+function normalizePath(value) {
+  const path = value.trim();
+  if (!path) return "";
+  if (path.startsWith("~")) return path;
+  if (path.startsWith("=")) return path.startsWith("=/") ? path : `=/${path.slice(1)}`;
+  return path.startsWith("/") ? path : `/${path}`;
+}
+
+function routeAuthPlugin(route) {
+  return ((route && route.plugins) || []).map((plugin) => plugin.name).find((name) => AUTH_PLUGINS.has(name)) || "";
+}
+
+function withFormError(fn) {
+  return () => {
+    Promise.resolve()
+      .then(fn)
+      .catch((err) => toast((err && err.message) || "Falha ao abrir o formulário.", true));
+  };
+}
+
+/* ------------------------------ Resource forms ------------------------------ */
+
+function selectOptions(items, getValue, getLabel) {
+  return items.map((item) => ({ value: getValue(item), label: getLabel(item) }));
+}
+
+function parseSecretPairs(raw, label) {
+  return splitLines(raw).map((line) => {
+    const index = line.indexOf(":");
+    if (index <= 0) throw new Error(`${label}: use o formato nome:segredo em cada linha.`);
+    return [line.slice(0, index).trim(), line.slice(index + 1).trim()];
+  });
+}
+
+async function openRouteForm(originalName) {
+  const cfg = await getConfig(true);
+  const services = cfg.services || [];
+  if (!services.length) {
+    infoDialog({
+      title: "Cadastre um serviço primeiro",
+      message: "Toda rota aponta para um serviço. Crie um serviço antes de adicionar rotas.",
+    });
+    return;
+  }
+  const existing = originalName ? (cfg.routes || []).find((route) => route.name === originalName) : null;
+  const current = existing || {};
+  const serviceOptions = selectOptions(services, (service) => service.name, (service) => service.name);
+
+  formDialog({
+    title: existing ? "Editar rota" : "Nova rota",
+    description: "Mapeia caminhos ou hosts de entrada para um serviço interno.",
+    size: "lg",
+    submitLabel: existing ? "Salvar rota" : "Criar rota",
+    autofocus: "name",
+    fields: [
+      {
+        name: "name",
+        label: "Nome",
+        required: true,
+        value: current.name || "",
+        placeholder: "checkout",
+        validate: (value) => validateName(value, cfg.routes, "name", originalName),
+      },
+      {
+        name: "service",
+        label: "Serviço",
+        type: "select",
+        options: serviceOptions,
+        value: current.service || serviceOptions[0].value,
+        required: true,
+      },
+      {
+        name: "paths",
+        label: "Caminhos",
+        type: "textarea",
+        rows: 3,
+        monospace: true,
+        width: "full",
+        value: (current.paths || []).join("\n"),
+        placeholder: "/checkout\n~^/v[0-9]+/",
+        help: "Um por linha ou separados por vírgula. Prefixo: /pagos. Exato: =/saude. Regex: ~^/v[0-9]+.",
+        validate: (value, values) =>
+          !splitPaths(value).length && !splitList(values.hosts).length
+            ? "Informe ao menos um caminho ou host."
+            : "",
+      },
+      {
+        name: "hosts",
+        label: "Hosts",
+        type: "textarea",
+        rows: 2,
+        monospace: true,
+        width: "full",
+        value: (current.hosts || []).join("\n"),
+        placeholder: "api.exemplo.com\n*.exemplo.com",
+        help: "Opcional. Aceita curinga.",
+      },
+      {
+        name: "methods",
+        label: "Métodos",
+        value: (current.methods || []).join(", "),
+        placeholder: "GET, POST",
+        help: "Vazio aceita todos os métodos.",
+        validate: (value) => {
+          for (const method of splitList(value)) {
+            if (!HTTP_METHODS.has(method.toUpperCase())) return `Método inválido: ${method}.`;
+          }
+          return "";
+        },
+      },
+      {
+        name: "visibility",
+        label: "Acesso",
+        type: "select",
+        options: [
+          { value: "public", label: "Pública" },
+          { value: "private", label: "Privada (exige autenticação)" },
+        ],
+        value: current.visibility || "public",
+      },
+      {
+        name: "auth",
+        label: "Autenticação",
+        type: "select",
+        options: AUTH_OPTIONS,
+        value: routeAuthPlugin(current),
+        help: "Uma rota privada precisa de um destes plugins.",
+        validate: (value, values) =>
+          values.visibility === "private" && !value ? "Obrigatório para rota privada." : "",
+      },
+      {
+        name: "strip_path",
+        label: "Remover o prefixo da rota antes de encaminhar",
+        type: "checkbox",
+        width: "full",
+        value: current.strip_path !== false,
+      },
+      {
+        name: "preserve_host",
+        label: "Preservar o Host original na requisição ao serviço",
+        type: "checkbox",
+        width: "full",
+        value: Boolean(current.preserve_host),
+      },
+    ],
+    onSubmit: async (values) => {
+      const next = {
+        ...current,
+        name: values.name.trim(),
+        service: values.service,
+        paths: splitPaths(values.paths).map(normalizePath),
+        hosts: splitList(values.hosts),
+        methods: splitList(values.methods).map((method) => method.toUpperCase()),
+        visibility: values.visibility,
+        strip_path: values.strip_path,
+        preserve_host: values.preserve_host,
+      };
+      next.plugins = authPluginsFor(current.plugins, values.auth);
+
+      const routes = [...(cfg.routes || [])];
+      if (existing) {
+        const index = routes.findIndex((route) => route.name === originalName);
+        routes[index] = next;
+      } else {
+        routes.push(next);
+      }
+      await applyConfig({ ...cfg, routes }, existing ? "Rota atualizada." : "Rota criada.");
+    },
+  });
+}
+
+async function deleteRoute(name) {
+  const confirmed = await confirmDialog({
+    title: "Excluir rota",
+    message: `A rota "${name}" deixará de encaminhar tráfego imediatamente.`,
+    confirmLabel: "Excluir rota",
+    danger: true,
+  });
+  if (!confirmed) return;
+  const cfg = await getConfig(true);
+  await applyConfig(
+    { ...cfg, routes: (cfg.routes || []).filter((route) => route.name !== name) },
+    "Rota excluída.",
+  );
+}
+
+async function openServiceForm(originalName) {
+  const cfg = await getConfig(true);
+  const existing = originalName ? (cfg.services || []).find((service) => service.name === originalName) : null;
+  const current = existing || {};
+  const upstreamOptions = [
+    { value: "", label: "Nenhum (usar URL direta)" },
+    ...selectOptions(cfg.upstreams || [], (upstream) => upstream.name, (upstream) => upstream.name),
+  ];
+
+  formDialog({
+    title: existing ? "Editar serviço" : "Novo serviço",
+    description: "O serviço define para onde o gateway encaminha a requisição.",
+    size: "lg",
+    submitLabel: existing ? "Salvar serviço" : "Criar serviço",
+    autofocus: "name",
+    fields: [
+      {
+        name: "name",
+        label: "Nome",
+        required: true,
+        value: current.name || "",
+        placeholder: "checkout-api",
+        validate: (value) => validateName(value, cfg.services, "name", originalName),
+      },
+      {
+        name: "path",
+        label: "Caminho base",
+        value: current.path || "/",
+        placeholder: "/",
+        help: "Prefixo opcional somado ao caminho encaminhado ao serviço.",
+      },
+      {
+        name: "url",
+        label: "URL direta",
+        type: "text",
+        width: "full",
+        value: current.url || "",
+        placeholder: "https://api.exemplo.com",
+        help: "Preencha a URL ou escolha um upstream abaixo. A URL tem prioridade.",
+        validate: (value) =>
+          value && !/^https?:\/\/[^\s/]+/i.test(value.trim())
+            ? "Use http:// ou https:// seguido do host."
+            : "",
+      },
+      {
+        name: "upstream",
+        label: "Upstream",
+        type: "select",
+        options: upstreamOptions,
+        value: current.upstream || "",
+        help: "Balanceia entre os alvos do upstream.",
+      },
+      {
+        name: "retries",
+        label: "Tentativas",
+        type: "number",
+        min: 0,
+        max: 10,
+        value: current.retries ?? 2,
+      },
+      {
+        name: "connect_timeout",
+        label: "Timeout de conexão",
+        value: current.connect_timeout || "5s",
+        validate: validateDuration,
+      },
+      {
+        name: "read_timeout",
+        label: "Timeout de leitura",
+        value: current.read_timeout || "60s",
+        validate: validateDuration,
+      },
+      {
+        name: "write_timeout",
+        label: "Timeout de escrita",
+        value: current.write_timeout || "60s",
+        validate: validateDuration,
+      },
+    ],
+    onSubmit: async (values) => {
+      const url = values.url.trim();
+      if (!url && !values.upstream) {
+        throw new Error("Informe uma URL direta ou escolha um upstream.");
+      }
+      const rawPath = values.path.trim();
+      const next = {
+        ...current,
+        name: values.name.trim(),
+        url,
+        upstream: values.upstream,
+        path: !rawPath || rawPath === "/" ? "" : rawPath.startsWith("/") ? rawPath : `/${rawPath}`,
+        retries: Math.max(0, Math.min(10, Number(values.retries) || 0)),
+        connect_timeout: values.connect_timeout.trim(),
+        read_timeout: values.read_timeout.trim(),
+        write_timeout: values.write_timeout.trim(),
+      };
+      if (url) next.upstream = "";
+
+      const services = [...(cfg.services || [])];
+      if (existing) {
+        const index = services.findIndex((service) => service.name === originalName);
+        services[index] = next;
+      } else {
+        services.push(next);
+      }
+      await applyConfig({ ...cfg, services }, existing ? "Serviço atualizado." : "Serviço criado.");
+    },
+  });
+}
+
+async function deleteService(name) {
+  const cfg = await getConfig(true);
+  const dependents = (cfg.routes || []).filter((route) => route.service === name);
+  if (dependents.length) {
+    infoDialog({
+      title: "Serviço em uso",
+      message: `As rotas ${dependents.map((route) => route.name).join(", ")} apontam para este serviço. Altere ou exclua essas rotas antes.`,
+    });
+    return;
+  }
+  const confirmed = await confirmDialog({
+    title: "Excluir serviço",
+    message: `O serviço "${name}" será removido. Nenhuma rota o utiliza agora.`,
+    confirmLabel: "Excluir serviço",
+    danger: true,
+  });
+  if (!confirmed) return;
+  await applyConfig(
+    { ...cfg, services: (cfg.services || []).filter((service) => service.name !== name) },
+    "Serviço excluído.",
+  );
+}
+
+async function openConsumerForm(originalName) {
+  const cfg = await getConfig(true);
+  const existing = originalName ? (cfg.consumers || []).find((consumer) => consumer.username === originalName) : null;
+  const current = existing || {};
+
+  formDialog({
+    title: existing ? "Editar consumidor" : "Novo consumidor",
+    description: "Consumidores agrupam credenciais usadas pelos plugins de autenticação.",
+    size: "lg",
+    submitLabel: existing ? "Salvar consumidor" : "Criar consumidor",
+    autofocus: "username",
+    fields: [
+      {
+        name: "username",
+        label: "Usuário",
+        required: true,
+        value: current.username || "",
+        placeholder: "loja-centro",
+        validate: (value) => validateName(value, cfg.consumers, "username", originalName),
+      },
+      {
+        name: "custom_id",
+        label: "Custom ID",
+        value: current.custom_id || "",
+        help: "Identificador da sua aplicação.",
+      },
+      {
+        name: "tags",
+        label: "Tags",
+        width: "full",
+        value: (current.tags || []).join(", "),
+        help: "Separadas por vírgula.",
+      },
+      {
+        name: "keys",
+        label: "Chaves de API",
+        type: "textarea",
+        rows: 2,
+        monospace: true,
+        width: "full",
+        value: (current.key_auth || []).join("\n"),
+        placeholder: "chave-cliente-1\nchave-cliente-2",
+        help: "Uma chave por linha. Usadas pelo plugin key-auth.",
+      },
+      {
+        name: "basic",
+        label: "Basic auth",
+        type: "textarea",
+        rows: 2,
+        monospace: true,
+        width: "full",
+        value: (current.basic_auth || []).map((credential) => `${credential.username}:`).join("\n"),
+        placeholder: "loja-centro:senha",
+        help: "Uma por linha no formato usuario:senha. Deixe a senha em branco para manter a atual.",
+      },
+      {
+        name: "jwt",
+        label: "JWT",
+        type: "textarea",
+        rows: 2,
+        monospace: true,
+        width: "full",
+        value: (current.jwt || []).map((credential) => `${credential.key}:`).join("\n"),
+        placeholder: "meu-emissor:segredo",
+        help: "Uma por linha no formato chave:segredo. Deixe o segredo em branco para manter o atual.",
+      },
+      {
+        name: "hmac",
+        label: "HMAC",
+        type: "textarea",
+        rows: 2,
+        monospace: true,
+        width: "full",
+        value: (current.hmac || []).map((credential) => `${credential.key_id}:`).join("\n"),
+        placeholder: "billing-v1:segredo",
+        help: "Uma por linha no formato key_id:segredo. Deixe o segredo em branco para manter o atual.",
+      },
+    ],
+    onSubmit: async (values) => {
+      const basic = parseSecretPairs(values.basic, "Basic auth").map(([username, password]) => {
+        const previous = (current.basic_auth || []).find((credential) => credential.username === username);
+        const secret = password || (previous ? previous.password : "");
+        if (!secret) throw new Error(`Basic auth: informe a senha de ${username}.`);
+        return { username, password: secret };
+      });
+      const jwt = parseSecretPairs(values.jwt, "JWT").map(([key, secret]) => {
+        const previous = (current.jwt || []).find((credential) => credential.key === key);
+        const value = secret || (previous ? previous.secret : "");
+        if (!value && !(previous && previous.public_key)) {
+          throw new Error(`JWT: informe o segredo da chave ${key}.`);
+        }
+        return { ...(previous || {}), key, secret: value };
+      });
+      const hmac = parseSecretPairs(values.hmac, "HMAC").map(([keyId, secret]) => {
+        const previous = (current.hmac || []).find((credential) => credential.key_id === keyId);
+        const value = secret || (previous ? previous.secret : "");
+        if (!value) throw new Error(`HMAC: informe o segredo de ${keyId}.`);
+        return { key_id: keyId, secret: value };
+      });
+
+      const next = {
+        ...current,
+        username: values.username.trim(),
+        custom_id: values.custom_id.trim(),
+        tags: splitList(values.tags),
+        key_auth: splitLines(values.keys),
+        basic_auth: basic,
+        jwt,
+        hmac,
+      };
+
+      const consumers = [...(cfg.consumers || [])];
+      if (existing) {
+        const index = consumers.findIndex((consumer) => consumer.username === originalName);
+        consumers[index] = next;
+      } else {
+        consumers.push(next);
+      }
+      await applyConfig({ ...cfg, consumers }, existing ? "Consumidor atualizado." : "Consumidor criado.");
+    },
+  });
+}
+
+async function deleteConsumer(name) {
+  const confirmed = await confirmDialog({
+    title: "Excluir consumidor",
+    message: `O consumidor "${name}" perderá o acesso imediatamente. As credenciais dele deixam de ser aceitas.`,
+    confirmLabel: "Excluir consumidor",
+    danger: true,
+  });
+  if (!confirmed) return;
+  const cfg = await getConfig(true);
+  await applyConfig(
+    { ...cfg, consumers: (cfg.consumers || []).filter((consumer) => consumer.username !== name) },
+    "Consumidor excluído.",
+  );
 }
 
 async function api(path, options = {}) {
@@ -139,13 +695,27 @@ async function boot() {
     showLogin();
     return;
   }
+  if (status && status.version) {
+    setSideVersion(status.version);
+  }
   showApp();
+}
+
+function setSideVersion(value) {
+  const node = $("#side-version");
+  if (!node || !value) return;
+  node.textContent = String(value).split(" (")[0];
+  node.title = String(value);
 }
 
 function showLogin() {
   $("#login").classList.remove("is-hidden");
   $("#app").classList.add("is-hidden");
   const input = $("#login-token");
+  input.value = "";
+  input.removeAttribute("aria-invalid");
+  const errorNode = $("#login-error");
+  if (errorNode) errorNode.classList.add("is-hidden");
   input.focus();
 }
 
@@ -153,6 +723,42 @@ function showApp() {
   $("#login").classList.add("is-hidden");
   $("#app").classList.remove("is-hidden");
   renderView(state.view);
+}
+
+/* ------------------------------ Sidebar ------------------------------ */
+
+const SIDEBAR_KEY = "olhy_sidebar_collapsed";
+
+function setSidebarCollapsed(collapsed) {
+  const layout = $("#app");
+  const toggle = $("#sidebar-toggle");
+  layout.classList.toggle("is-collapsed", collapsed);
+  if (toggle) {
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute("aria-label", collapsed ? "Expandir menu" : "Recolher menu");
+    toggle.title = collapsed ? "Expandir menu" : "Recolher menu";
+  }
+  try {
+    localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+  } catch {
+    /* storage can be unavailable; the preference just will not persist */
+  }
+}
+
+function initSidebar() {
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem(SIDEBAR_KEY) === "1";
+  } catch {
+    collapsed = false;
+  }
+  setSidebarCollapsed(collapsed);
+  const toggle = $("#sidebar-toggle");
+  if (toggle) {
+    toggle.addEventListener("click", () => {
+      setSidebarCollapsed(!$("#app").classList.contains("is-collapsed"));
+    });
+  }
 }
 
 /* ------------------------------ Navigation ------------------------------ */
@@ -165,23 +771,44 @@ const VIEWS = {
   consumers: { label: "Consumidores", eyebrow: "Acesso", render: renderConsumers },
   plugins: { label: "Plugins", eyebrow: "Acesso", render: renderPlugins },
   errors: { label: "Erros", eyebrow: "Telemetria", render: renderErrors },
+  topology: { label: "Topologia", eyebrow: "Tráfego", render: renderTopologyView },
   config: { label: "Configuração", eyebrow: "Controle", render: renderConfig },
   appearance: { label: "Aparência", eyebrow: "Console", render: renderAppearance },
 };
 
-function renderView(name) {
+let viewCleanup = null;
+let renderSeq = 0;
+
+async function renderView(name) {
+  const seq = ++renderSeq;
   state.view = VIEWS[name] ? name : "overview";
   for (const btn of $$(".nav-item")) {
     btn.classList.toggle("is-active", btn.dataset.view === state.view);
   }
+  if (typeof viewCleanup === "function") {
+    try {
+      viewCleanup();
+    } catch {
+      /* a broken cleanup must not block navigation */
+    }
+  }
+  viewCleanup = null;
+
   const view = VIEWS[state.view];
   $("#page-title").textContent = view.label;
   $("#page-eyebrow").textContent = view.eyebrow;
   const container = $("#view");
   container.innerHTML = loading();
-  view.render(container).catch((err) => {
-    container.innerHTML = errorBox(err);
-  });
+  try {
+    const cleanup = await view.render(container);
+    if (seq !== renderSeq) {
+      if (typeof cleanup === "function") cleanup();
+      return;
+    }
+    if (typeof cleanup === "function") viewCleanup = cleanup;
+  } catch (err) {
+    if (seq === renderSeq) container.innerHTML = errorBox(err);
+  }
 }
 
 async function renderOverview(container) {
@@ -313,32 +940,54 @@ async function renderOverview(container) {
 async function renderRoutes(container) {
   const data = await api("/api/v1/routes");
   const routes = data.routes || [];
-  if (!routes.length) {
-    container.innerHTML = emptyState("Nenhuma rota configurada", "Adicione rotas em Configuração para começar a encaminhar tráfego.");
-    return;
-  }
   container.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>${fmtNum(routes.length)} rota(s)</h2><a class="link-button" href="#" data-nav="config">editar configuração</a></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Rota</th><th>Serviço</th><th>Caminhos</th><th>Métodos</th><th>Acesso</th><th>Plugins efetivos</th></tr></thead>
-          <tbody>
-            ${routes.map((r) => `
-              <tr>
-                <td><div class="stack"><strong>${esc(r.name)}</strong><span class="mono">${esc((r.hosts || []).join(", ") || "*")}</span></div></td>
-                <td><span class="mono-tag">${esc(r.service)}</span></td>
-                <td>${(r.paths || []).map((p) => `<span class="mono-tag">${esc(p)}</span>`).join(" ") || "—"}</td>
-                <td>${(r.methods || []).map((m) => `<span class="mono-tag">${esc(m)}</span>`).join(" ") || "<span class=\"muted\">todos</span>"}</td>
-                <td><span class="pill ${r.private ? "pill-warn" : "pill-neutral"}">${r.private ? "privada" : "pública"}</span></td>
-                <td>${(r.effective_plugins || r.plugins || []).map((p) => `<span class="mono-tag">${esc(p)}</span>`).join(" ") || "—"}</td>
-              </tr>`).join("")}
-          </tbody>
-        </table>
+      <div class="panel-head">
+        <h2>${routes.length ? `${fmtNum(routes.length)} rota(s)` : "Rotas"}</h2>
+        <div class="flex-gap-8">
+          <a class="link-button" href="#" data-nav="config">ver YAML</a>
+          <button class="btn btn-primary btn-sm" id="new-route" type="button">Nova rota</button>
+        </div>
       </div>
+      ${routes.length
+        ? `<div class="table-wrap">
+            <table>
+              <thead><tr><th>Rota</th><th>Serviço</th><th>Caminhos</th><th>Métodos</th><th>Acesso</th><th>Plugins</th><th class="cell-actions">Ações</th></tr></thead>
+              <tbody>
+                ${routes.map((r) => `
+                  <tr>
+                    <td><div class="stack"><strong>${esc(r.name)}</strong><span class="mono">${esc((r.hosts || []).join(", ") || "*")}</span></div></td>
+                    <td><span class="mono-tag">${esc(r.service)}</span></td>
+                    <td>${(r.paths || []).map((p) => `<span class="mono-tag">${esc(p)}</span>`).join(" ") || "—"}</td>
+                    <td>${(r.methods || []).map((m) => `<span class="mono-tag">${esc(m)}</span>`).join(" ") || '<span class="muted">todos</span>'}</td>
+                    <td><span class="pill ${r.private ? "pill-warn" : "pill-neutral"}">${r.private ? "privada" : "pública"}</span></td>
+                    <td>${(r.effective_plugins || r.plugins || []).map((p) => `<span class="mono-tag">${esc(p)}</span>`).join(" ") || "—"}</td>
+                    <td class="cell-actions">
+                      <div class="row-actions">
+                        <button class="link-button" type="button" data-route-edit="${esc(r.name)}">Editar</button>
+                        <button class="link-button is-danger" type="button" data-route-delete="${esc(r.name)}">Excluir</button>
+                      </div>
+                    </td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`
+        : `<div class="empty">
+            <p class="empty-title">Nenhuma rota configurada</p>
+            <p>Rotas mapeiam caminhos de entrada para um serviço. Crie a primeira para começar a receber tráfego.</p>
+            <button class="btn btn-primary mt-14" id="new-route-empty" type="button">Criar rota</button>
+          </div>`}
     </div>
   `;
   bindNav(container);
+  $("#new-route")?.addEventListener("click", withFormError(() => openRouteForm()));
+  $("#new-route-empty")?.addEventListener("click", withFormError(() => openRouteForm()));
+  container.querySelectorAll("[data-route-edit]").forEach((button) => {
+    button.addEventListener("click", withFormError(() => openRouteForm(button.dataset.routeEdit)));
+  });
+  container.querySelectorAll("[data-route-delete]").forEach((button) => {
+    button.addEventListener("click", withFormError(() => deleteRoute(button.dataset.routeDelete)));
+  });
 }
 
 /* ------------------------------ Services ------------------------------ */
@@ -346,31 +995,49 @@ async function renderRoutes(container) {
 async function renderServices(container) {
   const data = await api("/api/v1/services");
   const services = data.services || [];
-  if (!services.length) {
-    container.innerHTML = emptyState("Nenhum serviço configurado", "Um serviço aponta para um upstream ou URL direta.");
-    return;
-  }
   container.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>${fmtNum(services.length)} serviço(s)</h2></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Serviço</th><th>Destino</th><th>Tempos</th><th>Retries</th><th>Alvos</th><th>Plugins</th></tr></thead>
-          <tbody>
-            ${services.map((s) => `
-              <tr>
-                <td><div class="stack"><strong>${esc(s.name)}</strong><span class="mono">${esc(s.path || "/")}</span></div></td>
-                <td>${s.upstream ? `<span class="mono-tag">upstream:${esc(s.upstream)}</span>` : `<span class="mono truncate">${esc(s.url)}</span>`}</td>
-                <td><div class="stack small"><span>conexão ${esc(s.connect_timeout)}</span><span>leitura ${esc(s.read_timeout)}</span></div></td>
-                <td>${fmtNum(s.retries)}</td>
-                <td>${fmtNum(s.healthy_targets)}/${fmtNum((s.targets || []).length)}</td>
-                <td>${(s.plugins || []).map((p) => `<span class="mono-tag">${esc(p)}</span>`).join(" ") || "—"}</td>
-              </tr>`).join("")}
-          </tbody>
-        </table>
+      <div class="panel-head">
+        <h2>${services.length ? `${fmtNum(services.length)} serviço(s)` : "Serviços"}</h2>
+        <button class="btn btn-primary btn-sm" id="new-service" type="button">Novo serviço</button>
       </div>
+      ${services.length
+        ? `<div class="table-wrap">
+            <table>
+              <thead><tr><th>Serviço</th><th>Destino</th><th>Tempos</th><th>Retries</th><th>Alvos</th><th class="cell-actions">Ações</th></tr></thead>
+              <tbody>
+                ${services.map((s) => `
+                  <tr>
+                    <td><div class="stack"><strong>${esc(s.name)}</strong><span class="mono">${esc(s.path || "/")}</span></div></td>
+                    <td>${s.upstream ? `<span class="mono-tag">upstream:${esc(s.upstream)}</span>` : `<span class="mono truncate">${esc(s.url)}</span>`}</td>
+                    <td><div class="stack small"><span>conexão ${esc(s.connect_timeout)}</span><span>leitura ${esc(s.read_timeout)}</span></div></td>
+                    <td>${fmtNum(s.retries)}</td>
+                    <td>${fmtNum(s.healthy_targets)}/${fmtNum((s.targets || []).length)}</td>
+                    <td class="cell-actions">
+                      <div class="row-actions">
+                        <button class="link-button" type="button" data-service-edit="${esc(s.name)}">Editar</button>
+                        <button class="link-button is-danger" type="button" data-service-delete="${esc(s.name)}">Excluir</button>
+                      </div>
+                    </td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`
+        : `<div class="empty">
+            <p class="empty-title">Nenhum serviço configurado</p>
+            <p>Um serviço aponta para uma URL ou para um upstream balanceado.</p>
+            <button class="btn btn-primary mt-14" id="new-service-empty" type="button">Criar serviço</button>
+          </div>`}
     </div>
   `;
+  $("#new-service")?.addEventListener("click", withFormError(() => openServiceForm()));
+  $("#new-service-empty")?.addEventListener("click", withFormError(() => openServiceForm()));
+  container.querySelectorAll("[data-service-edit]").forEach((button) => {
+    button.addEventListener("click", withFormError(() => openServiceForm(button.dataset.serviceEdit)));
+  });
+  container.querySelectorAll("[data-service-delete]").forEach((button) => {
+    button.addEventListener("click", withFormError(() => deleteService(button.dataset.serviceDelete)));
+  });
 }
 
 /* ------------------------------ Upstreams ------------------------------ */
@@ -417,39 +1084,68 @@ async function renderUpstreams(container) {
 async function renderConsumers(container) {
   const data = await api("/api/v1/consumers");
   const consumers = data.consumers || [];
-  if (!consumers.length) {
-    container.innerHTML = emptyState("Nenhum consumidor", "Consumidores guardam credenciais de key-auth, basic-auth, JWT e HMAC.");
-    return;
-  }
   container.innerHTML = `
     <div class="panel">
-      <div class="panel-head"><h2>${fmtNum(consumers.length)} consumidor(es)</h2></div>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Usuário</th><th>Custom ID</th><th>Credenciais</th><th>Plugins</th></tr></thead>
-          <tbody>
-            ${consumers.map((c) => `
-              <tr>
-                <td><div class="stack"><strong>${esc(c.username)}</strong><span class="mono">${esc((c.tags || []).join(", "))}</span></div></td>
-                <td class="mono">${esc(c.custom_id || "—")}</td>
-                <td>
-                  ${credTag("key", c.key_auth)}
-                  ${credTag("basic", c.basic_auth)}
-                  ${credTag("jwt", c.jwt)}
-                  ${credTag("hmac", c.hmac)}
-                </td>
-                <td>${(c.plugins || []).map((p) => `<span class="mono-tag">${esc(p)}</span>`).join(" ") || "—"}</td>
-              </tr>`).join("")}
-          </tbody>
-        </table>
+      <div class="panel-head">
+        <h2>${consumers.length ? `${fmtNum(consumers.length)} consumidor(es)` : "Consumidores"}</h2>
+        <button class="btn btn-primary btn-sm" id="new-consumer" type="button">Novo consumidor</button>
       </div>
+      ${consumers.length
+        ? `<div class="table-wrap">
+            <table>
+              <thead><tr><th>Usuário</th><th>Custom ID</th><th>Credenciais</th><th class="cell-actions">Ações</th></tr></thead>
+              <tbody>
+                ${consumers.map((c) => `
+                  <tr>
+                    <td><div class="stack"><strong>${esc(c.username)}</strong><span class="mono">${esc((c.tags || []).join(", "))}</span></div></td>
+                    <td class="mono">${esc(c.custom_id || "—")}</td>
+                    <td>
+                      ${credTag("key", c.key_auth)}
+                      ${credTag("basic", c.basic_auth)}
+                      ${credTag("jwt", c.jwt)}
+                      ${credTag("hmac", c.hmac)}
+                      ${!(c.key_auth || c.basic_auth || c.jwt || c.hmac) ? '<span class="muted">sem credenciais</span>' : ""}
+                    </td>
+                    <td class="cell-actions">
+                      <div class="row-actions">
+                        <button class="link-button" type="button" data-consumer-edit="${esc(c.username)}">Editar</button>
+                        <button class="link-button is-danger" type="button" data-consumer-delete="${esc(c.username)}">Excluir</button>
+                      </div>
+                    </td>
+                  </tr>`).join("")}
+              </tbody>
+            </table>
+          </div>`
+        : `<div class="empty">
+            <p class="empty-title">Nenhum consumidor cadastrado</p>
+            <p>Consumidores guardam as credenciais de key-auth, basic-auth, JWT e HMAC.</p>
+            <button class="btn btn-primary mt-14" id="new-consumer-empty" type="button">Criar consumidor</button>
+          </div>`}
     </div>
   `;
+  $("#new-consumer")?.addEventListener("click", withFormError(() => openConsumerForm()));
+  $("#new-consumer-empty")?.addEventListener("click", withFormError(() => openConsumerForm()));
+  container.querySelectorAll("[data-consumer-edit]").forEach((button) => {
+    button.addEventListener("click", withFormError(() => openConsumerForm(button.dataset.consumerEdit)));
+  });
+  container.querySelectorAll("[data-consumer-delete]").forEach((button) => {
+    button.addEventListener("click", withFormError(() => deleteConsumer(button.dataset.consumerDelete)));
+  });
 }
 
 function credTag(label, count) {
   if (!count) return "";
   return `<span class="mono-tag">${esc(label)} × ${fmtNum(count)}</span>`;
+}
+
+/* ------------------------------ Topology ------------------------------ */
+
+async function renderTopologyView(container) {
+  const [cfg, health] = await Promise.all([
+    getConfig(),
+    api("/api/v1/upstreams").catch(() => ({ upstreams: [] })),
+  ]);
+  return mountTopology(container, { config: cfg, health });
 }
 
 /* ------------------------------ Plugins ------------------------------ */
@@ -587,7 +1283,13 @@ async function renderErrors(container) {
     }
   });
   $("#err-clear").addEventListener("click", async () => {
-    if (!confirm("Remover todos os erros armazenados?")) return;
+    const confirmed = await confirmDialog({
+      title: "Limpar telemetria",
+      message: "Remover todos os erros armazenados? Esta ação não pode ser desfeita.",
+      confirmLabel: "Limpar erros",
+      danger: true,
+    });
+    if (!confirmed) return;
     try {
       await api("/api/v1/telemetry/errors", { method: "DELETE" });
       toast("Telemetria limpa.");
@@ -659,6 +1361,7 @@ async function renderConfig(container) {
       if (validateOnly) {
         toast(`Configuração válida: ${payload.routes} rota(s), ${payload.services} serviço(s).`);
       } else {
+        invalidateConfig();
         const warnings = payload.warnings || [];
         toast(warnings.length ? `Aplicada. ${warnings.join(" ")}` : "Configuração aplicada.");
         if (warnings.length) {
@@ -678,9 +1381,15 @@ async function renderConfig(container) {
   $("#cfg-validate").addEventListener("click", () => apply(true));
   $("#cfg-apply").addEventListener("click", () => apply(false));
   $("#cfg-reload").addEventListener("click", async () => {
-    if (!confirm("Descartar o editor e recarregar a configuração ativa do arquivo?")) return;
+    const confirmed = await confirmDialog({
+      title: "Recarregar configuração",
+      message: "Descartar o editor e recarregar a configuração ativa do arquivo?",
+      confirmLabel: "Descartar e recarregar",
+    });
+    if (!confirmed) return;
     try {
       await api("/api/v1/config/reload", { method: "POST" });
+      invalidateConfig();
       toast("Configuração recarregada.");
       renderView("config");
     } catch (err) {
@@ -779,7 +1488,13 @@ async function renderAppearance(container) {
   });
 
   $("#rotate-token").addEventListener("click", async () => {
-    if (!confirm("Gerar um novo token? O token atual deixará de funcionar.")) return;
+    const confirmed = await confirmDialog({
+      title: "Gerar novo token",
+      message: "O token atual deixa de funcionar imediatamente. O novo valor será exibido uma única vez nesta tela.",
+      confirmLabel: "Gerar novo token",
+      danger: true,
+    });
+    if (!confirmed) return;
     try {
       const data = await api("/api/v1/admin/token/rotate", { method: "POST" });
       state.token = data.token;
@@ -823,8 +1538,12 @@ $("#login-form").addEventListener("submit", async (event) => {
       cache: "no-store",
     });
     if (!res.ok) throw new Error(res.status === 401 ? "Token inválido." : `Falha ao validar (HTTP ${res.status}).`);
+    const payload = await res.json();
     state.token = token;
     sessionStorage.setItem("olhy_admin_token", token);
+    input.value = "";
+    input.removeAttribute("aria-invalid");
+    setSideVersion(payload.version);
     showApp();
   } catch (err) {
     errorNode.textContent = err.message;
@@ -842,6 +1561,8 @@ $("#logout").addEventListener("click", () => {
 for (const btn of $$(".nav-item")) {
   btn.addEventListener("click", () => renderView(btn.dataset.view));
 }
+
+initSidebar();
 
 $("#refresh").addEventListener("click", () => renderView(state.view));
 

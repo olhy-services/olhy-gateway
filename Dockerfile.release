@@ -1,0 +1,19 @@
+# Dockerfile used by GoReleaser. Binaries are built once per platform and only
+# copied here, so the image build stays fast and reproducible.
+FROM gcr.io/distroless/static-debian12:nonroot
+
+ARG TARGETPLATFORM
+
+COPY ${TARGETPLATFORM}/olhy-gateway /usr/local/bin/olhy-gateway
+COPY ${TARGETPLATFORM}/olhyctl /usr/local/bin/olhyctl
+COPY config/gateway.docker.yaml /data/gateway.yaml
+
+WORKDIR /data
+VOLUME ["/data"]
+
+EXPOSE 8080 8001
+
+USER nonroot:nonroot
+
+ENTRYPOINT ["/usr/local/bin/olhy-gateway"]
+CMD ["-config", "/data/gateway.yaml"]

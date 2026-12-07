@@ -39,6 +39,9 @@ plataforma com várias equipes e serviços.
 **Controle**
 - Admin API REST com token Bearer comparado em tempo constante.
 - Console web embutido (sem build, sem CDN) com login por token em `sessionStorage`.
+- Criar, editar e excluir rotas, serviços e consumidores por diálogos guiados; a configuração inteira é validada e aplicada em quente.
+- Sidebar recolhível (preferência salva localmente) e visão de topologia consumidores → rotas → serviços → upstreams → alvos.
+- Sem diálogos nativos do navegador: confirmações e formulários usam o diálogo acessível do próprio painel.
 - Troca de configuração em quente: a nova configuração só entra no ar se compilar; a antiga continua atendendo em caso de erro.
 - Persistência atômica em YAML/JSON com permissão `0600` (pode ser desligada com `-persist=false`).
 - CLI `olhyctl` para status, configuração, rotas, erros e rotação de token.
@@ -46,9 +49,47 @@ plataforma com várias equipes e serviços.
 - Telemetria de erros 4xx/5xx com ring buffer em memória e arquivo JSONL rotativo.
 - Branding do painel (título, logotipo e cor de destaque) editável no console.
 
+## Instalação
+
+### Binários prontos
+
+Baixe o arquivo do seu sistema/arquitetura na
+[página de releases](https://github.com/olhy-services/olhy-gateway/releases),
+confira contra `checksums.txt` e instale:
+
+```bash
+tar -xzf olhy-gateway_*_linux_amd64.tar.gz
+sudo install -m 0755 olhy-gateway olhyctl /usr/local/bin/
+olhy-gateway -version
+```
+
+Cada arquivo inclui SBOM (CycloneDX/SPDX) e checksum SHA-256. Os artefatos da
+release têm atestação de proveniência do GitHub, verificável com
+`gh attestation verify <arquivo> --repo olhy-services/olhy-gateway`.
+
+### go install
+
+```bash
+go install github.com/olhy-services/olhy-gateway/cmd/gateway@latest
+go install github.com/olhy-services/olhy-gateway/cmd/olhyctl@latest
+```
+
+### Imagem de container
+
+```bash
+docker run --rm \
+  -p 8080:8080 -p 8001:8001 \
+  -e OLHY_ADMIN_TOKEN="troque-este-token" \
+  -v olhy-gateway-data:/data \
+  ghcr.io/olhy-services/olhy-gateway:latest
+```
+
+As imagens são publicadas para `linux/amd64` e `linux/arm64`, com labels OCI,
+atestação de SBOM e manifesto multi-arquitetura.
+
 ## Início rápido
 
-Requisitos: Go 1.22+ (ou Docker).
+Requisitos: Go 1.26+ (ou Docker).
 
 ```bash
 cp config/gateway.example.yaml config/gateway.yaml
@@ -243,13 +284,18 @@ O cliente descriptografa `encrypted_key` com a chave privada RSA e `data` com AE
 
 ## Painel administrativo
 
-Abra `http://localhost:8001`, informe o token e use as seções: visão geral, rotas, serviços, upstreams, consumidores, plugins, erros, configuração e aparência.
+Abra `http://localhost:8001`, informe o token e use as seções: visão geral, rotas, serviços, upstreams, consumidores, plugins, erros, topologia, configuração e aparência.
 
 - O token fica apenas em `sessionStorage` da aba; não é gravado pelo servidor.
+- **Rotas**, **Serviços** e **Consumidores** têm ações de criar, editar e excluir. Cada formulário valida os campos antes de salvar e aplica a configuração inteira por `PUT /api/v1/config`; se não compilar, o gateway rejeita a mudança e continua atendendo com a configuração anterior.
+- Os segredos do consumidor são somente escrita no formulário: usuários e key IDs aparecem, mas senha/JWT/HMAC ficam em branco e são mantidos quando o campo é salvo sem alteração.
+- **Topologia** desenha o caminho real da requisição. Arraste os nós para reorganizar, use a roda ou os botões +/− para zoom, `Ajustar` para enquadrar e abra a lista em texto para a versão acessível. Em telas estreitas a lista já abre por padrão.
+- A sidebar recolhe para ícones; a escolha fica no `localStorage`.
 - A configuração é editada como YAML, validada e aplicada em quente. O token administrativo e a senha do Redis são preservados quando o campo vai vazio.
 - A seção **Erros** mostra as capturas de telemetria com status, rota, alvo, request id e headers sensíveis mascarados.
 - **Aparência** altera título, logotipo e cor de destaque do console (a cor é aplicada como variável CSS).
 - A troca de token invalida o token anterior imediatamente; o novo valor aparece uma única vez.
+- Sem `window.alert`, `confirm` ou `prompt`: confirmações e formulários usam o `<dialog>` do painel, com foco preso e suporte a ESC.
 
 ### API administrativa
 
@@ -354,6 +400,22 @@ go test -race ./...
 ```
 
 Testes de integração cobrem proxy, autenticação por chave, rate limit, cache, redaction, HMAC, telemetria, admin API, rotação de token e troca de configuração.
+
+### Release
+
+Releases são criadas a partir de uma tag semântica e construídas pelo GoReleaser
+na CI:
+
+```bash
+make release-check          # valida .goreleaser.yaml
+make snapshot               # build local em dist/ (sem publicar)
+git tag -a v0.1.1 -m "v0.1.1"
+git push origin v0.1.1
+```
+
+O workflow de release gera binários Linux, macOS e Windows para `amd64` e
+`arm64`, publica checksums e SBOMs e envia a imagem multi-arquitetura para
+`ghcr.io/olhy-services/olhy-gateway`.
 
 ## Contribuindo
 

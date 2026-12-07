@@ -34,39 +34,53 @@ Tarefas, em ordem de frequência:
 
 1. Ver visão geral: rotas, serviços, alvos saudáveis, requisições, erros recentes.
 2. Investigar um erro: status, rota, serviço, alvo, request id, headers.
-3. Editar/aplicar configuração com segurança (validar antes de aplicar).
-4. Ajustar aparência (título, logotipo, cor) quando o gateway é usado por mais de
+3. Criar ou editar uma rota, serviço ou consumidor por formulário; validar antes de
+   aplicar.
+4. Entender como consumidores, rotas, serviços e alvos se conectam.
+5. Editar/aplicar a configuração completa com segurança (validar antes de aplicar).
+6. Ajustar aparência (título, logotipo, cor) quando o gateway é usado por mais de
    uma marca ou equipe.
-5. Rotacionar o token administrativo.
+7. Rotacionar o token administrativo.
 
 ## 3. Arquitetura de informação
 
-Navegação lateral fixa, uma seção por vez:
+Navegação lateral recolhível, uma seção por vez:
 
 1. **Visão geral** — saúde, contadores e últimos erros.
-2. **Rotas** — rota, caminho, métodos, visibilidade, serviço e plugins efetivos.
-3. **Serviços** — serviço, upstream/URL, timeouts, retries.
+2. **Rotas** — rota, caminho, métodos, visibilidade, serviço, plugins efetivos e
+   ações por linha (editar, excluir).
+3. **Serviços** — serviço, upstream/URL, timeouts, retries e ações por linha.
 4. **Upstreams** — algoritmo, alvos, saúde e ejeção.
-5. **Consumidores** — username, custom id, credenciais cadastradas (sem exibir
-   segredo).
+5. **Consumidores** — username, custom id, credenciais cadastradas (só chaves e
+   usuários; segredos são somente escrita) e ações por linha.
 6. **Plugins** — disponíveis e em uso, por escopo.
 7. **Erros** — telemetria com filtros.
-8. **Configuração** — YAML completo, validar, aplicar, recarregar, exportar.
-9. **Aparência** — título, logotipo e cor de destaque.
+8. **Topologia** — grafo do caminho da requisição: consumidores → rotas → serviços
+   → upstreams → alvos, com estado de saúde.
+9. **Configuração** — YAML completo, validar, aplicar, recarregar, exportar.
+10. **Aparência** — título, logotipo e cor de destaque.
 
 Fora da navegação: login, indicador de conexão/versão e ação de sair.
 
 ## 4. Layout
 
-- Sidebar com largura fixa em desktop; em telas estreitas vira faixa superior
-  com navegação horizontal rolável (sem drawer escondido).
+- Sidebar com largura fixa em desktop e controle explícito de recolher/expandir; a
+  preferência fica salva localmente. Recolhida, mantém os ícones com tooltip
+  nativo. Em telas estreitas vira faixa superior com navegação horizontal rolável
+  (sem drawer escondido).
 - Conteúdo em coluna única, largura máxima confortável para leitura de tabela.
 - Cabeçalho de página: título, uma linha de contexto e no máximo uma ação
   primária.
 - Tabelas usam o padrão do produto: cabeçalho discreto, linhas com separador de
-  1 px, alinhamento numérico à direita, paginação quando necessário.
+  1 px, alinhamento numérico à direita, paginação quando necessário e uma coluna
+  final de ações.
+- Tabela vazia mostra a ação que resolve ("Nenhuma rota" + "Criar rota").
 - Formulários agrupados por assunto, rótulo acima do campo, ajuda curta apenas
   quando o campo não é óbvio.
+- A topologia usa a largura disponível e mantém uma lista em texto de todas as
+  conexões para leitores de tela e telas estreitas. Abaixo de 640 px a lista em
+  texto abre por padrão e o canvas fica como visão geral; a versão legível nunca
+  fica escondida.
 
 ## 5. Tokens
 
@@ -76,14 +90,13 @@ neutro e de baixo ruído.
 | Token | Uso |
 |---|---|
 | `--bg` | fundo da aplicação |
-| `--surface` | cartões, tabelas, sidebar |
-| `--border` | separadores e contornos |
-| `--text` | texto principal |
-| `--muted` | texto secundário e rótulos |
+| `--surface` / `--surface-2` | cartões, tabelas, sidebar / superfícies internas |
+| `--line` / `--line-strong` | separadores / contornos de controle |
+| `--ink` / `--ink-2` / `--ink-3` | texto principal / secundário / apagado |
 | `--accent` | cor de marca configurável; ação primária, seleção e foco |
 | `--ok` / `--warn` / `--danger` | estado de saúde e severidade |
-| `--radius` | raio único da escala (6 px) |
-| `--space-*` | escala de espaçamento em múltiplos de 4 px |
+| `--radius` / `--radius-sm` | os únicos dois raios da escala |
+| `--shadow` | a única elevação usada por cartões e diálogos |
 
 Regras:
 
@@ -113,11 +126,20 @@ Regras:
 - **Badge de estado**: saudável, degradado, fora do ar, público, privado. Texto
   curto, sem emoji.
 - **Tabela**: vazia mostra estado vazio com a ação que resolve (ex.: "Nenhuma
-  rota" + "Aplicar configuração").
+  rota" + "Criar rota").
 - **Toast**: confirmação discreta de ação concluída; erro de ação aparece no
   contexto, não só no toast.
-- **Diálogo**: só para confirmação destrutiva ou rotação de token; foco preso e
-  retorno ao gatilho.
+- **Diálogo**: usado para confirmação, rotação de token e formulários de recurso.
+  `<dialog>` nativo com foco preso, ESC, botão explícito de fechar e retorno do
+  foco ao gatilho. Nunca `window.alert/confirm/prompt`.
+- **Formulário em diálogo**: lista de campos vinda do mesmo esquema do backend;
+  cada campo mostra o próprio erro, o botão desabilita ao salvar e erro de
+  validação do servidor permanece no diálogo.
+- **Nó de topologia**: pílula compacta com rótulo e, para alvos, ponto de saúde.
+  As arestas seguem o sentido da requisição. Arraste para reorganizar, use roda ou
+  botões para zoom, "Ajustar" para enquadrar e a lista em texto como equivalente
+  acessível. Em telas estreitas a lista abre por padrão e o canvas mostra a visão
+  geral.
 
 ## 8. Estados obrigatórios
 
@@ -128,7 +150,10 @@ Toda tela que carrega dado da API cobre:
 3. **Erro** — mensagem do que falhou e como tentar de novo; nunca engolir erro.
 4. **Sucesso** — o dado aparece e ações confirmam com feedback.
 5. **Conteúdo de pior caso** — nome de rota longo, serviço com 12 plugins, status
-   de 3 dígitos, request id de 32 caracteres, tabela em 390 px de largura.
+   de 3 dígitos, request id de 32 caracteres, tabela em 390 px de largura, diálogo
+   maior que a viewport, URL longa sem quebra.
+6. **Formulário ocupado** — o botão de envio desabilita enquanto a requisição está
+   em voo e o diálogo permanece aberto com o erro se a validação falhar.
 
 ## 9. Movimento
 
@@ -176,6 +201,10 @@ Antes de considerar o painel pronto:
 - [ ] Um raio da escala; zero `9999px` em containers.
 - [ ] Zero emoji, zero gradiente sem motivo de marca.
 - [ ] Todo controle tem ação; todo dado tem carregando/vazio/erro.
+- [ ] Zero `window.alert/confirm/prompt`; toda confirmação e formulário é diálogo.
+- [ ] Rotas, serviços e consumidores podem ser criados, editados e excluídos pelo
+      console sem editar YAML.
+- [ ] A topologia desenha a configuração ativa e abre em 390 px.
 - [ ] Todos os segredos mascarados e token nunca ecoado.
 - [ ] Navegação completa por teclado e foco visível.
 - [ ] Testado em 390 px, 768 px e 1280 px.

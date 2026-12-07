@@ -49,6 +49,12 @@ and services.
 - REST admin API with a Bearer token compared in constant time.
 - Built-in web console (no build step, no CDN) with token login stored in
   `sessionStorage`.
+- Create, edit and delete routes, services and consumers from guided dialogs; the
+  whole configuration is validated and hot-applied.
+- Collapsible sidebar (preference saved locally) and a topology view of
+  consumers → routes → services → upstreams → targets.
+- No native browser dialogs: confirmations and forms use the console's own
+  accessible dialog.
 - Hot configuration reload: a new configuration only goes live if it compiles;
   the previous one keeps serving on failure.
 - Atomic YAML/JSON persistence with `0600` permissions (disable with
@@ -59,9 +65,47 @@ and services.
   file.
 - Console branding (title, logo and accent colour) editable in the console.
 
+## Install
+
+### Prebuilt binaries
+
+Download the archive for your OS/architecture from the
+[releases page](https://github.com/olhy-services/olhy-gateway/releases), verify it
+against `checksums.txt` and install:
+
+```bash
+tar -xzf olhy-gateway_*_linux_amd64.tar.gz
+sudo install -m 0755 olhy-gateway olhyctl /usr/local/bin/
+olhy-gateway -version
+```
+
+Every archive ships with a CycloneDX/SPDX SBOM and a SHA-256 checksum. Release
+artifacts are covered by a GitHub build provenance attestation, verifiable with
+`gh attestation verify <file> --repo olhy-services/olhy-gateway`.
+
+### go install
+
+```bash
+go install github.com/olhy-services/olhy-gateway/cmd/gateway@latest
+go install github.com/olhy-services/olhy-gateway/cmd/olhyctl@latest
+```
+
+### Container image
+
+```bash
+docker run --rm \
+  -p 8080:8080 -p 8001:8001 \
+  -e OLHY_ADMIN_TOKEN="change-this-token" \
+  -v olhy-gateway-data:/data \
+  ghcr.io/olhy-services/olhy-gateway:latest
+```
+
+Images are published for `linux/amd64` and `linux/arm64` with OCI labels, an
+SBOM attestation and a multi-arch manifest.
+
 ## Quick start
 
-Requirements: Go 1.22+ (or Docker).
+Requirements: Go 1.26+ (or Docker).
 
 ```bash
 cp config/gateway.example.yaml config/gateway.yaml
@@ -274,10 +318,21 @@ AES-256-GCM using `iv`. Keep the private key on the client, never on the gateway
 ## Admin console
 
 Open `http://localhost:8001`, enter the token and use the sections: overview,
-routes, services, upstreams, consumers, plugins, errors, configuration and
-appearance.
+routes, services, upstreams, consumers, plugins, errors, topology, configuration
+and appearance.
 
 - The token lives only in the tab's `sessionStorage`; the server never stores it.
+- **Routes**, **Services** and **Consumers** have create/edit/delete actions. Each
+  form validates its fields before saving and applies the whole configuration
+  through `PUT /api/v1/config`; the gateway rejects the change and keeps serving
+  the previous configuration if it does not compile.
+- Consumer secrets are write-only in the form: usernames and key IDs are shown,
+  but password/JWT/HMAC secrets are left blank and kept when the field is saved
+  unchanged.
+- **Topology** draws the live request path. Drag nodes to rearrange, use the wheel
+  or the +/− buttons to zoom, `Fit` to frame everything, and open the text list for
+  the accessible version. On narrow screens the text list is open by default.
+- The sidebar collapses to icons; the choice is stored in `localStorage`.
 - Configuration is edited as YAML, validated and hot-applied. The admin token and
   Redis password are preserved when their fields are submitted empty.
 - **Errors** shows telemetry captures with status, route, target, request id and
@@ -286,6 +341,8 @@ appearance.
   CSS variable).
 - Rotating the token invalidates the previous one immediately; the new value is
   shown only once.
+- No `window.alert`, `confirm` or `prompt`: confirmations and forms use the
+  console's own `<dialog>` with trapped focus and ESC support.
 
 ### Admin API
 
@@ -400,6 +457,21 @@ go test -race ./...
 
 Integration tests cover the proxy, key auth, rate limit, cache, redaction, HMAC,
 telemetry, admin API, token rotation and configuration swap.
+
+### Releasing
+
+Releases are cut from a semantic version tag and built by GoReleaser in CI:
+
+```bash
+make release-check          # validates .goreleaser.yaml
+make snapshot               # local build into dist/ (no publish)
+git tag -a v0.1.1 -m "v0.1.1"
+git push origin v0.1.1
+```
+
+The release workflow builds Linux, macOS and Windows binaries for `amd64` and
+`arm64`, publishes checksums and SBOMs, and pushes the multi-arch image to
+`ghcr.io/olhy-services/olhy-gateway`.
 
 ## Contributing
 

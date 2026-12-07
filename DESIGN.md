@@ -34,38 +34,50 @@ Tasks, by frequency:
 
 1. See the overview: routes, services, healthy targets, requests, recent errors.
 2. Investigate an error: status, route, service, target, request id, headers.
-3. Edit/apply configuration safely (validate before applying).
-4. Adjust appearance (title, logo, colour) when the gateway serves more than one
+3. Create or edit a route, service or consumer through a guided form; validate
+   before applying.
+4. Understand how consumers, routes, services and targets connect.
+5. Edit/apply the full configuration safely (validate before applying).
+6. Adjust appearance (title, logo, colour) when the gateway serves more than one
    brand or team.
-5. Rotate the admin token.
+7. Rotate the admin token.
 
 ## 3. Information architecture
 
-Fixed sidebar, one section at a time:
+Collapsible sidebar, one section at a time:
 
 1. **Overview** — health, counters and latest errors.
-2. **Routes** — route, path, methods, visibility, service and effective plugins.
-3. **Services** — service, upstream/URL, timeouts, retries.
+2. **Routes** — route, path, methods, visibility, service, effective plugins and
+   row actions (edit, delete).
+3. **Services** — service, upstream/URL, timeouts, retries and row actions.
 4. **Upstreams** — algorithm, targets, health and ejection.
-5. **Consumers** — username, custom id, registered credentials (never showing the
-   secret).
+5. **Consumers** — username, custom id, registered credentials (keys and usernames
+   only; secrets are write-only) and row actions.
 6. **Plugins** — available and in use, by scope.
 7. **Errors** — telemetry with filters.
-8. **Configuration** — full YAML, validate, apply, reload, export.
-9. **Appearance** — title, logo and accent colour.
+8. **Topology** — request path graph: consumers → routes → services → upstreams →
+   targets, with health state.
+9. **Configuration** — full YAML, validate, apply, reload, export.
+10. **Appearance** — title, logo and accent colour.
 
 Outside navigation: login, connection/version indicator and sign-out.
 
 ## 4. Layout
 
-- Fixed-width sidebar on desktop; on narrow screens it becomes a top bar with
-  horizontally scrollable navigation (no hidden drawer).
+- Fixed-width sidebar on desktop with an explicit expand/collapse control; the
+  preference is stored locally. Collapsed mode keeps icons with native tooltips.
+  On narrow screens it becomes a top bar with horizontally scrollable navigation
+  (no hidden drawer).
 - Content in a single column, maximum width comfortable for table reading.
 - Page header: title, one line of context and at most one primary action.
 - Tables follow the product pattern: discreet header, 1 px row separators,
-  numbers right-aligned, pagination when needed.
+  numbers right-aligned, pagination when needed, and a final actions column.
+- Empty tables show the action that resolves them ("No routes" + "Create route").
 - Forms grouped by subject, label above the field, short help only when the field
   is not obvious.
+- Topology uses the available width and keeps a text list of every connection for
+  screen readers and for narrow screens. Below 640 px the text list starts open
+  and the canvas is an overview; the readable version is never hidden.
 
 ## 5. Tokens
 
@@ -75,14 +87,13 @@ neutral and low noise.
 | Token | Use |
 |---|---|
 | `--bg` | application background |
-| `--surface` | cards, tables, sidebar |
-| `--border` | separators and outlines |
-| `--text` | primary text |
-| `--muted` | secondary text and labels |
+| `--surface` / `--surface-2` | cards, tables, sidebar / inset surfaces |
+| `--line` / `--line-strong` | separators / control outlines |
+| `--ink` / `--ink-2` / `--ink-3` | primary / secondary / muted text |
 | `--accent` | configurable brand colour; primary action, selection and focus |
 | `--ok` / `--warn` / `--danger` | health state and severity |
-| `--radius` | single radius in the scale (6 px) |
-| `--space-*` | spacing scale in multiples of 4 px |
+| `--radius` / `--radius-sm` | the only two radii in the scale |
+| `--shadow` | the single elevation used by cards and dialogs |
 
 Rules:
 
@@ -111,11 +122,19 @@ Rules:
   with `aria-invalid`.
 - **State badge**: healthy, degraded, down, public, private. Short text, no emoji.
 - **Table**: empty state with the action that resolves it (e.g. "No routes" +
-  "Apply configuration").
+  "Create route").
 - **Toast**: discreet confirmation of a completed action; action errors appear in
   context, not only in a toast.
-- **Dialog**: only for destructive confirmation or token rotation; trapped focus
-  and return to the trigger.
+- **Dialog**: used for confirmations, token rotation and resource forms. Native
+  `<dialog>` with trapped focus, ESC, an explicit close button and focus returned
+  to the trigger. Never `window.alert/confirm/prompt`.
+- **Form dialog**: a field list rendered from the same schema as the backend; each
+  field shows its own error, the submit button disables while saving, and a
+  server-side validation error stays in the dialog.
+- **Topology node**: a compact pill with a label and, for targets, a health dot.
+  Edges follow the request direction. Drag to rearrange, wheel or buttons to zoom,
+  "Fit" to frame everything, and a text list as the accessible equivalent. On
+  narrow screens the text list opens by default and the canvas keeps the overview.
 
 ## 8. Required states
 
@@ -126,7 +145,10 @@ Every screen that loads API data covers:
 3. **Error** — what failed and how to retry; never swallow an error.
 4. **Success** — data is visible and actions confirm with feedback.
 5. **Worst-case content** — long route name, service with 12 plugins, 3-digit
-   status, 32-character request id, table at 390 px wide.
+   status, 32-character request id, table at 390 px wide, a dialog taller than the
+   viewport, a long unbreakable URL.
+6. **Busy form** — the submit button is disabled while the request is in flight and
+   the dialog stays open with the error if validation fails.
 
 ## 9. Motion
 
@@ -174,6 +196,10 @@ Before considering the console done:
 - [ ] One radius from the scale; zero `9999px` on containers.
 - [ ] Zero emoji, zero gradient without a brand reason.
 - [ ] Every control has an action; every data point has loading/empty/error.
+- [ ] Zero `window.alert/confirm/prompt`; every confirmation and form is a dialog.
+- [ ] Routes, services and consumers can be created, edited and deleted from the
+      console without editing YAML.
+- [ ] Topology renders the live configuration and opens at 390 px.
 - [ ] All secrets masked and the token never echoed.
 - [ ] Full keyboard navigation and visible focus.
 - [ ] Tested at 390 px, 768 px and 1280 px.

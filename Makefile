@@ -11,7 +11,7 @@ LDFLAGS := -s -w \
 	-X github.com/olhy-services/olhy-gateway/internal/version.Commit=$(COMMIT) \
 	-X github.com/olhy-services/olhy-gateway/internal/version.BuildDate=$(BUILD_DATE)
 
-.PHONY: all build gateway ctl run check fmt vet test test-race tidy docker up down logs clean
+.PHONY: all build gateway ctl run check fmt vet test test-race tidy docker snapshot release-check release up down logs clean
 
 all: build
 
@@ -48,6 +48,15 @@ tidy:
 docker:
 	docker build -t olhy-gateway:$(VERSION) .
 
+snapshot:
+	goreleaser release --snapshot --clean
+
+release-check:
+	goreleaser check
+
+release:
+	goreleaser release --clean
+
 up:
 	OLHY_ADMIN_TOKEN=$${OLHY_ADMIN_TOKEN:-dev-token-change-me} docker compose up --build -d
 
@@ -58,4 +67,4 @@ logs:
 	docker compose logs -f gateway
 
 clean:
-	rm -rf $(BIN_DIR)
+	rm -rf $(BIN_DIR) dist
