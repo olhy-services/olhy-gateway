@@ -55,4 +55,5 @@ jobs:
         run: |
           go build -trimpath -o /tmp/olhy-gateway ./cmd/gateway
           go build -trimpath -o /tmp/olhyctl ./cmd/olhyctl
-          /tmp/olhy-gateway -config config/gateway.example.yaml -check
+          # The admin API fails closed, so the example config is checked with a token.
+          OLHY_ADMIN_TOKEN=ci-check-token /tmp/olhy-gateway -config config/gateway.example.yaml -check

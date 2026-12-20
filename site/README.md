@@ -56,6 +56,7 @@ PNGs (`icon-*.png`, `og-cover.png`) a partir dos SVGs.
 | Herói (céu) | estrelas, lua, estrela cadente, serra e Cerrado com árvores em paralaxe |
 | Herói (placar) | números reais do código: 15 plugins, 6 balanceadores, 1 binário, 0 dependências obrigatórias |
 | Herói (`request-flow.log`) | o pacote segue o caminho, os plugins acendem dentro do gateway, a resposta volta verde; as linhas do terminal acendem junto; o status só aparece quando a resposta chega |
+| Fundo de cada seção (`data-stage`) | uma fase por seção: Chapada ao entardecer (LV.01), ruínas com runas (LV.02), caverna com cristais e gotas (LV.03), placa de circuito com pulsos (LV.04), fábrica com esteira de pacotes (LV.05), cidade à noite (LV.06), cume com bandeira de chegada (LV.07) |
 | Faixa após `LV.01` | capim do Cerrado e o lobo galopando atrás de um 401 |
 | `LV.02 · O guardião` | requisição chega ao portal; com permissão o lobo aponta e a cancela abre, sem chave a cancela fica fechada (401); `access.log` registra cada uma |
 | `routing-brain.px` | cérebro em pixel com pulsos entre auth, rota, limite, cache e assinatura |

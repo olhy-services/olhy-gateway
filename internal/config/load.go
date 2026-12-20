@@ -16,10 +16,12 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-	c, err := Parse(b)
+	c, err := decode(b)
 	if err != nil {
 		return nil, err
 	}
+	// Environment overrides (such as OLHY_ADMIN_TOKEN) must be in place before
+	// validation, or a file that leaves the token to the environment is rejected.
 	c.ApplyEnv()
 	if err := c.Validate(); err != nil {
 		return nil, err
@@ -29,6 +31,17 @@ func Load(path string) (*Config, error) {
 
 // Parse decodes YAML/JSON, applies defaults and validates.
 func Parse(b []byte) (*Config, error) {
+	c, err := decode(b)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func decode(b []byte) (*Config, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	var c Config
@@ -36,9 +49,6 @@ func Parse(b []byte) (*Config, error) {
 		return nil, fmt.Errorf("decode config: %w", err)
 	}
 	c.ApplyDefaults()
-	if err := c.Validate(); err != nil {
-		return nil, err
-	}
 	return &c, nil
 }
 

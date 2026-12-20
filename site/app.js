@@ -2046,6 +2046,407 @@
     });
   }
 
+  /* --------------------------------- Stages --------------------------------- */
+  // Every section is a level of a 2D game with its own pixel backdrop, kept low
+  // in contrast so the text always wins. Static with reduced motion, paused when
+  // off screen, ~12 fps like an old console.
+
+  const STAGE_P = 4;
+
+  function stageHash(n) {
+    const h = Math.sin(n * 12.9898 + 78.233) * 43758.5453;
+    return h - Math.floor(h);
+  }
+
+  const STAGES = {
+    // LV.01 — dusk over the Chapada: flat-topped mesas and fireflies.
+    dusk: {
+      build(s) {
+        s.mesas = [];
+        let x = -10;
+        let n = 0;
+        while (x < s.cols + 10) {
+          n += 1;
+          const w = 24 + Math.floor(stageHash(n * 3.3) * 40);
+          s.mesas.push({ x, w, h: 10 + Math.floor(stageHash(n * 7.7) * 18), far: n % 2 === 0 });
+          x += w - 6 + Math.floor(stageHash(n * 5.1) * 14);
+        }
+        s.flies = Array.from({ length: 16 }, (_, i) => ({ x: stageHash(i * 9.1) * s.cols, y: s.rows - 30 - stageHash(i * 4.4) * 34, ph: stageHash(i * 2.2) * 6 }));
+      },
+      draw(s, t) {
+        const base = s.rows - 24;
+        for (let y = Math.floor(s.rows * 0.55); y < base; y += 1) {
+          const d = (y - s.rows * 0.55) / (base - s.rows * 0.55);
+          for (let x = y % 2; x < s.cols; x += 2) if (stageHash(x * 0.71 + y * 1.3) < d * 0.5) s.put(x, y, "#15110E");
+        }
+        s.mesas.forEach((m) => {
+          const color = m.far ? "#120F0D" : "#16120F";
+          const top = base - m.h - (m.far ? 6 : 0);
+          for (let y = top; y < base + 2; y += 1) {
+            const slope = Math.floor((y - top) / 2);
+            s.rect(m.x - slope, y, m.w + slope * 2, 1, color);
+          }
+        });
+        s.flies.forEach((f, i) => {
+          const on = s.still || Math.sin(t / 420 + f.ph) > 0.2;
+          if (!on) return;
+          const x = f.x + Math.sin(t / 1500 + i) * 6;
+          const y = f.y + Math.cos(t / 1900 + i * 2) * 3;
+          s.put(x, y, "#FFD04A");
+          if (Math.sin(t / 420 + f.ph) > 0.8) s.put(x + 1, y, "#6B5A1E");
+        });
+      },
+    },
+
+    // LV.02 — ruins at night: broken pillars with runes that light up.
+    ruins: {
+      build(s) {
+        s.pillars = [];
+        const spots = [0.02, 0.07, 0.9, 0.95, 0.47];
+        spots.forEach((u, i) => {
+          s.pillars.push({ x: Math.round(u * s.cols), w: 4 + (i % 2) * 2, h: Math.round(s.rows * (0.25 + stageHash(i * 4.2) * 0.35)), broken: stageHash(i * 8.8) > 0.4 });
+        });
+        s.dust = Array.from({ length: 22 }, (_, i) => ({ x: stageHash(i * 3.7) * s.cols, y0: stageHash(i * 6.1) * s.rows, sp: 0.002 + stageHash(i) * 0.003 }));
+      },
+      draw(s, t) {
+        s.stars(t, 0.5);
+        const ground = s.rows - 2;
+        s.rect(0, ground, s.cols, 2, "#131619");
+        s.pillars.forEach((p, i) => {
+          const top = ground - p.h;
+          s.rect(p.x, top, p.w, p.h, "#121519");
+          s.rect(p.x - 1, top, p.w + 2, 2, "#151A1F");
+          s.rect(p.x - 1, ground - 2, p.w + 2, 2, "#151A1F");
+          if (p.broken) {
+            s.put(p.x + p.w - 1, top, "#0B0B0C");
+            s.put(p.x + p.w - 2, top, "#0B0B0C");
+            s.put(p.x + p.w - 1, top + 1, "#0B0B0C");
+          }
+          const lit = s.still ? 1 : (Math.sin(t / 900 + i * 1.7) + 1) / 2;
+          const rune = lit > 0.6 ? "#7CE7FF" : lit > 0.3 ? "#2D616F" : "#173038";
+          const ry = top + Math.round(p.h * 0.4);
+          const cx = p.x + Math.floor(p.w / 2) - 1;
+          s.put(cx, ry, rune); s.put(cx + 1, ry + 1, rune); s.put(cx, ry + 2, rune); s.put(cx + 1, ry + 3, rune);
+        });
+        s.dust.forEach((d) => {
+          const y = s.still ? d.y0 : (d.y0 - t * d.sp) % s.rows;
+          s.put(d.x + Math.sin(t / 2000 + d.x) * 2, y < 0 ? y + s.rows : y, "#1C2E35");
+        });
+      },
+    },
+
+    // LV.03 — a cave: stalactites, crystals and dripping water.
+    cave: {
+      build(s) {
+        s.top = [];
+        s.bottom = [];
+        for (let x = 0; x < s.cols; x += 1) {
+          const spike = stageHash(x * 1.9) > 0.93 ? 4 + Math.floor(stageHash(x * 3.1) * 8) : 0;
+          s.top.push(2 + Math.round(2 * Math.sin(x / 9) + 2 * Math.sin(x / 23)) + spike);
+          const mite = stageHash(x * 2.7) > 0.95 ? 3 + Math.floor(stageHash(x * 4.3) * 6) : 0;
+          s.bottom.push(2 + Math.round(1.5 * Math.sin(x / 11 + 2) + 1.5 * Math.sin(x / 29)) + mite);
+        }
+        s.crystals = Array.from({ length: 9 }, (_, i) => ({ x: Math.floor(stageHash(i * 5.5) * s.cols), c: i % 3 === 0 ? "#C9B8FF" : "#7CE7FF" }));
+        s.drips = Array.from({ length: 6 }, (_, i) => ({ x: Math.floor(stageHash(i * 7.3 + 1) * s.cols), off: stageHash(i * 2.9) * 3000 }));
+      },
+      draw(s, t) {
+        for (let x = 0; x < s.cols; x += 1) {
+          s.rect(x, 0, 1, Math.max(1, s.top[x]), "#121417");
+          const b = Math.max(1, s.bottom[x]);
+          s.rect(x, s.rows - b, 1, b, "#121417");
+        }
+        s.crystals.forEach((c, i) => {
+          const by = s.rows - Math.max(1, s.bottom[c.x] || 1);
+          const glow = s.still || Math.sin(t / 700 + i) > 0.3;
+          const dim = c.c === "#7CE7FF" ? "#1D3E47" : "#2B2645";
+          s.put(c.x, by - 1, dim); s.put(c.x + 1, by - 1, dim); s.put(c.x, by - 2, dim); s.put(c.x + 1, by - 3, glow ? c.c : dim);
+          s.put(c.x - 1, by - 1, dim); s.put(c.x - 1, by - 2, glow ? dim : "#121417");
+        });
+        if (!s.still) {
+          s.drips.forEach((d) => {
+            const top = s.top[d.x] || 2;
+            const span = s.rows - top - (s.bottom[d.x] || 2);
+            const p = ((t + d.off) % 3200) / 1600;
+            if (p < 1) s.put(d.x, top + Math.round(p * p * span), "#2D616F");
+            else if (p < 1.12) {
+              const y = s.rows - (s.bottom[d.x] || 2) - 1;
+              s.put(d.x - 1, y, "#1D3E47"); s.put(d.x + 1, y, "#1D3E47");
+            }
+          });
+        }
+      },
+    },
+
+    // LV.04 — inside the circuit board: traces with travelling pulses.
+    circuit: {
+      build(s) {
+        s.traces = [];
+        for (let i = 0; i < Math.round(s.rows / 5); i += 1) {
+          const left = i % 2 === 0;
+          const y = 3 + Math.floor(stageHash(i * 3.9) * (s.rows - 6));
+          const len = 14 + Math.floor(stageHash(i * 6.7) * 40);
+          const x0 = left ? 0 : s.cols - 1;
+          const bend = left ? x0 + Math.floor(len * 0.6) : x0 - Math.floor(len * 0.6);
+          const dy = Math.round((stageHash(i * 9.3) - 0.5) * 16);
+          const x1 = left ? x0 + len : x0 - len;
+          s.traces.push({ pts: [{ x: x0, y }, { x: bend, y }, { x: bend, y: y + dy }, { x: x1, y: y + dy }], off: stageHash(i * 1.3), sp: 0.00012 + stageHash(i * 2.1) * 0.00012 });
+        }
+      },
+      draw(s, t) {
+        s.traces.forEach((tr) => {
+          for (let i = 1; i < tr.pts.length; i += 1) {
+            const a = tr.pts[i - 1];
+            const b = tr.pts[i];
+            s.rect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x) + 1, Math.abs(b.y - a.y) + 1, "#11181C");
+          }
+          const end = tr.pts[tr.pts.length - 1];
+          s.rect(end.x - 1, end.y - 1, 3, 3, "#16222A");
+          s.put(end.x, end.y, "#0B0B0C");
+          const p = s.still ? tr.off : (t * tr.sp + tr.off) % 1;
+          const pos = s.along(tr.pts, p);
+          s.put(pos.x, pos.y, "#7CE7FF");
+          const prev = s.along(tr.pts, Math.max(0, p - 0.03));
+          s.put(prev.x, prev.y, "#1F3A44");
+        });
+      },
+    },
+
+    // LV.05 — the plugin factory: a conveyor belt carries requests in order.
+    factory: {
+      build(s) {
+        s.vents = [0.12, 0.38, 0.66, 0.88].map((u) => Math.round(u * s.cols));
+      },
+      draw(s, t) {
+        // Pipe along the top with vents puffing steam.
+        s.rect(0, 3, s.cols, 3, "#131518");
+        s.rect(0, 3, s.cols, 1, "#171A1E");
+        s.vents.forEach((vx, i) => {
+          s.rect(vx - 1, 2, 3, 5, "#171A1E");
+          s.rect(vx, 6, 1, 3, "#131518");
+          if (s.still) return;
+          const p = ((t / 1800) + i * 0.27) % 1;
+          if (p < 0.7) {
+            const y = 9 + Math.round(p * 10);
+            const c = p < 0.35 ? "#1E2A30" : "#161D21";
+            s.put(vx, y, c); s.put(vx + 1, y + 1, c); s.put(vx - 1, y + 1, c);
+          }
+        });
+        // Conveyor belt at the bottom.
+        const belt = s.rows - 7;
+        s.rect(0, belt, s.cols, 4, "#141519");
+        const shift = s.still ? 0 : Math.floor(t / 90) % 6;
+        for (let x = -6; x < s.cols; x += 6) s.rect(x + shift, belt + 1, 3, 1, "#1D1F25");
+        for (let x = 2; x < s.cols; x += 10) {
+          s.rect(x, belt + 4, 3, 3, "#16181D");
+          const spoke = s.still ? 0 : Math.floor(t / 180 + x) % 2;
+          s.put(x + 1, belt + 4 + (spoke ? 0 : 2), "#22252C");
+        }
+        const colors = ["#C9B8FF", "#F5C84B", "#3DDC97", "#FF8B5E", "#7CE7FF"];
+        const speed = s.still ? 0 : t / 90;
+        for (let k = 0; k < Math.ceil(s.cols / 28) + 1; k += 1) {
+          const x = ((k * 28 + speed) % (s.cols + 28)) - 14;
+          const c = colors[k % colors.length];
+          s.rect(x, belt - 3, 3, 3, c);
+          s.put(x + 1, belt - 2, "#0B0B0C");
+        }
+      },
+    },
+
+    // LV.06 — city at night: the console's operators never sleep.
+    city: {
+      build(s) {
+        s.blocks = [];
+        let x = 0;
+        let n = 0;
+        while (x < s.cols) {
+          n += 1;
+          const w = 7 + Math.floor(stageHash(n * 2.3) * 9);
+          s.blocks.push({ x, w, h: 12 + Math.floor(stageHash(n * 5.9) * (s.rows * 0.18)), antenna: stageHash(n * 8.1) > 0.7, n });
+          x += w + 1;
+        }
+      },
+      draw(s, t) {
+        s.stars(t, 0.45);
+        const ground = s.rows;
+        const bucket = s.still ? 0 : Math.floor(t / 1400);
+        s.blocks.forEach((b) => {
+          const top = ground - b.h;
+          s.rect(b.x, top, b.w, b.h, "#111419");
+          for (let wy = top + 2; wy < ground - 2; wy += 3) {
+            for (let wx = b.x + 1; wx < b.x + b.w - 1; wx += 2) {
+              const on = stageHash(wx * 3.1 + wy * 7.7 + (stageHash(wx + wy) > 0.85 ? bucket : 0)) > 0.78;
+              if (on) s.put(wx, wy, stageHash(wx + wy * 2) > 0.5 ? "#3A3420" : "#1D3138");
+            }
+          }
+          if (b.antenna) {
+            s.rect(b.x + Math.floor(b.w / 2), top - 5, 1, 5, "#111419");
+            if (s.still || Math.floor(t / 700 + b.n) % 2 === 0) s.put(b.x + Math.floor(b.w / 2), top - 6, "#E5484D");
+          }
+        });
+      },
+    },
+
+    // LV.07 — sunrise on the summit, with the finish flag.
+    summit: {
+      build(s) {
+        s.clouds = Array.from({ length: 5 }, (_, i) => ({ x: stageHash(i * 4.4) * s.cols, y: 4 + Math.floor(stageHash(i * 7.1) * (s.rows * 0.3)), w: 8 + Math.floor(stageHash(i * 3.3) * 10), sp: 0.0015 + stageHash(i) * 0.002 }));
+      },
+      draw(s, t) {
+        const base = s.rows;
+        for (let y = Math.floor(s.rows * 0.6); y < base; y += 1) {
+          const d = (y - s.rows * 0.6) / (base - s.rows * 0.6);
+          for (let x = y % 2; x < s.cols; x += 2) if (stageHash(x * 0.53 + y * 1.9) < d * 0.6) s.put(x, y, "#1A140C");
+        }
+        s.clouds.forEach((c) => {
+          const x = s.still ? c.x : ((c.x + t * c.sp) % (s.cols + c.w * 2)) - c.w;
+          s.rect(x, c.y, c.w, 2, "#14181C");
+          s.rect(x + 2, c.y - 1, c.w - 4, 1, "#14181C");
+        });
+        for (let x = 0; x < s.cols; x += 1) {
+          const u = x / s.cols;
+          const h = Math.round(s.rows * (0.12 + 0.1 * Math.sin(u * 9 + 1) + 0.06 * Math.sin(u * 23)));
+          s.rect(x, base - h, 1, h, "#121418");
+        }
+        // Finish flag on the right.
+        const fx = s.cols - 14;
+        const fyBase = base - Math.round(s.rows * 0.16);
+        s.rect(fx, fyBase - 30, 1, 30, "#5A5A66");
+        s.rect(fx - 1, fyBase - 1, 3, 1, "#5A5A66");
+        s.put(fx, fyBase - 31, "#F5C84B");
+        const wave = s.still ? 0 : Math.floor(t / 220) % 3;
+        for (let r = 0; r < 6; r += 1) {
+          for (let c = 0; c < 9; c += 1) {
+            const dy = wave === 1 ? (c > 4 ? 1 : 0) : wave === 2 ? (c > 2 && c < 7 ? 1 : 0) : 0;
+            const dark = (Math.floor(r / 2) + Math.floor(c / 2)) % 2 === 0;
+            s.put(fx + 1 + c, fyBase - 30 + r + dy, dark ? "#1B1B22" : "#C9D3DA");
+          }
+        }
+      },
+    },
+  };
+
+  function initStages() {
+    $$("[data-stage]").forEach((section) => {
+      const theme = STAGES[section.dataset.stage];
+      if (!theme) return;
+      const canvas = document.createElement("canvas");
+      canvas.className = "stage-bg";
+      canvas.setAttribute("aria-hidden", "true");
+      section.prepend(canvas);
+      const ctx = canvas.getContext("2d");
+      const P = STAGE_P;
+      const s = {
+        cols: 0,
+        rows: 0,
+        still: reduceMotion.matches,
+        starList: [],
+        put(x, y, color) {
+          ctx.fillStyle = color;
+          ctx.fillRect(Math.round(x) * P, Math.round(y) * P, P, P);
+        },
+        rect(x, y, w, h, color) {
+          ctx.fillStyle = color;
+          ctx.fillRect(Math.round(x) * P, Math.round(y) * P, Math.round(w) * P, Math.round(h) * P);
+        },
+        along(pts, p) {
+          let total = 0;
+          const lens = [];
+          for (let i = 1; i < pts.length; i += 1) {
+            const len = Math.abs(pts[i].x - pts[i - 1].x) + Math.abs(pts[i].y - pts[i - 1].y);
+            lens.push(len);
+            total += len;
+          }
+          let d = p * total;
+          for (let i = 0; i < lens.length; i += 1) {
+            if (d <= lens[i] || i === lens.length - 1) {
+              const f = lens[i] ? d / lens[i] : 0;
+              return { x: pts[i].x + (pts[i + 1].x - pts[i].x) * f, y: pts[i].y + (pts[i + 1].y - pts[i].y) * f };
+            }
+            d -= lens[i];
+          }
+          return pts[pts.length - 1];
+        },
+        stars(t, maxY) {
+          const tick = s.still ? 0 : Math.floor(t / 400);
+          s.starList.forEach((st) => {
+            if (st.y > s.rows * maxY) return;
+            if (st.tw && (tick + st.ph) % 7 === 0) return;
+            s.put(st.x, st.y, st.bright ? "#2D616F" : "#1F2830");
+          });
+        },
+      };
+      let raf = 0;
+      let last = 0;
+      let visible = false;
+
+      function measure() {
+        const rect = section.getBoundingClientRect();
+        s.cols = Math.ceil(rect.width / P);
+        s.rows = Math.ceil(rect.height / P);
+        canvas.width = s.cols * P;
+        canvas.height = s.rows * P;
+        // Stars never sit on top of text blocks.
+        const blocked = $$(".section-head, .h2, .lead, p, h3, li, .window, .feature-card, .stack-card", section).map((el) => {
+          const r = el.getBoundingClientRect();
+          return { l: (r.left - rect.left) / P - 2, r: (r.right - rect.left) / P + 2, t: (r.top - rect.top) / P - 2, b: (r.bottom - rect.top) / P + 2 };
+        });
+        s.starList = [];
+        for (let i = 0; i < s.cols * s.rows * 0.003; i += 1) {
+          const x = Math.floor(stageHash(i * 1.7 + 3) * s.cols);
+          const y = Math.floor(stageHash(i * 2.9 + 5) * s.rows);
+          if (blocked.some((b) => x >= b.l && x <= b.r && y >= b.t && y <= b.b)) continue;
+          s.starList.push({ x, y, bright: stageHash(i * 4.1) > 0.85, tw: stageHash(i * 5.3) > 0.7, ph: Math.floor(stageHash(i * 6.7) * 7) });
+        }
+        theme.build(s);
+      }
+
+      function paint(t) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        theme.draw(s, t);
+      }
+
+      function frame(now) {
+        if (!visible || document.hidden) {
+          raf = 0;
+          return;
+        }
+        if (now - last > 80) {
+          last = now;
+          paint(now);
+        }
+        raf = window.requestAnimationFrame(frame);
+      }
+
+      function start() {
+        s.still = reduceMotion.matches;
+        if (s.still) {
+          paint(0);
+          return;
+        }
+        if (!raf) raf = window.requestAnimationFrame(frame);
+      }
+
+      measure();
+      paint(0);
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver((entries) => {
+          visible = entries[0].isIntersecting;
+          if (visible) start();
+          else if (raf) {
+            window.cancelAnimationFrame(raf);
+            raf = 0;
+          }
+        }).observe(section);
+      }
+      if ("ResizeObserver" in window) {
+        new ResizeObserver(() => { measure(); paint(performance.now()); }).observe(section);
+      }
+      if (typeof reduceMotion.addEventListener === "function") {
+        reduceMotion.addEventListener("change", start);
+      }
+    });
+  }
+
   /* --------------------------------- Plugins --------------------------------- */
 
   const CATEGORY_LABELS = {
@@ -2217,6 +2618,7 @@
     initBrain();
     initMeadow();
     initSky();
+    initStages();
     initHud();
     initXpBar();
     initFeatureDemos();
