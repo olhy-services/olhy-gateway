@@ -409,6 +409,9 @@ olhyctl token rotate
 - Without Redis, rate limit and cache are local to the process. With multiple
   replicas, use `redis.url` and `policy: redis`.
 
+Next steps (a published load test, configuration shared across replicas,
+tracing) are listed in [docs/ROADMAP.md](docs/ROADMAP.md) (Portuguese).
+
 ## Telemetry
 
 4xx (optional) and 5xx errors are stored in memory (up to `max_entries`) and in

@@ -357,6 +357,8 @@ olhyctl token rotate
 - A configuração aplicada em quente nunca derruba requisições em andamento: cada snapshot tem contagem de referências e só libera conexões/health checks quando o último request termina.
 - Sem Redis, rate limit e cache são locais ao processo. Com múltiplas réplicas, use `redis.url` e `policy: redis`.
 
+Próximos passos (teste de carga publicado, configuração distribuída entre réplicas, tracing) estão em [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Telemetria
 
 Erros 4xx (opcional) e 5xx são gravados em memória (máximo `max_entries`) e em JSONL com rotação por tamanho (`max_file_mb`). O arquivo é `0600`. Headers como `Authorization`, `Cookie` e `X-API-Key` são substituídos por `[redacted]`. Query strings com `token`, `apikey`, `secret`, `password` e `signature` são mascaradas no caminho registrado.
