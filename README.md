@@ -16,6 +16,11 @@ and services.
 > **Status:** pre-1.0, under active development. Configuration and the admin API
 > may change between releases; there is no compatibility guarantee with older
 > formats. Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
+>
+> **Production/regulated environments:** read [`PRODUCTION-READINESS.md`](PRODUCTION-READINESS.md)
+> and [`THREAT-MODEL.md`](THREAT-MODEL.md) before exposing the gateway. They list
+> what is enforced in code and which controls (edge WAF/DDoS, KMS/HSM, SIEM/WORM,
+> multi-replica coordination, pentest/compliance) must exist outside the binary.
 
 The landing page lives in [`site/`](site/README.md) and is published to GitHub
 Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) at

@@ -1,0 +1,74 @@
+# Exemplo de alertas Prometheus para o Olhy Gateway.
+# O /metrics exige credencial administrativa; configure o scrape com
+# authorization: { type: Bearer, credentials_file: /etc/prometheus/olhy.token }
+groups:
+  - name: olhy-gateway
+    rules:
+      - alert: OlhyHigh5xxRate
+        expr: |
+          sum(rate(olhy_http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(olhy_http_requests_total[5m])), 1)
+          > 0.02
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Olhy Gateway com taxa de 5xx acima de 2%"
+          description: "Mais de 2% das requisições estão retornando 5xx nos últimos 10 minutos."
+
+      - alert: OlhyHighP95Latency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (route) (rate(olhy_http_request_duration_seconds_bucket[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P95 de latência acima de 1s na rota {{ $labels.route }}"
+
+      - alert: OlhyUpstreamErrors
+        expr: sum(rate(olhy_upstream_errors_total[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Erros de upstream > 1/s"
+
+      - alert: OlhyCircuitBreakerOpen
+        expr: increase(olhy_circuit_open_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Circuit breaker abriu em {{ $labels.route }}"
+
+      - alert: OlhyRateLimitSpike
+        expr: sum by (route) (rate(olhy_rate_limited_total[5m])) > 10
+        for: 5m
+        labels:
+          severity: info
+        annotations:
+          summary: "Muitas requisições limitadas em {{ $labels.route }} (possível ataque/misconfiguração)"
+
+      - alert: OlhyAdminAuthFailures
+        expr: increase(olhy_admin_auth_failures_total[5m]) > 20
+        labels:
+          severity: critical
+        annotations:
+          summary: "Muitas falhas de autenticação no plano de controle"
+
+      - alert: OlhyConfigErrors
+        expr: increase(olhy_config_errors_total[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tentativa de aplicar configuração inválida"
+
+      - alert: OlhyUnhealthyTargets
+        expr: (olhy_upstream_targets - olhy_upstream_targets_healthy) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Upstream {{ $labels.upstream }} tem alvos não saudáveis"

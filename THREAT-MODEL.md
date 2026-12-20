@@ -97,10 +97,12 @@ revisado pelo time de segurança e validado por pentest/auditoria externa.
   automatizada por KMS/HSM/Vault e integrada ao deploy. O binário FIPS usa o
   módulo criptográfico do Go; validação formal do ambiente é responsabilidade
   do operador.
-- **Coordenação entre réplicas**: configuração/histórico/revogações de JWT e
-  rate limit Redis são por instância ou via Redis; deploy multi-réplica deve
-  usar GitOps/volume compartilhado + reload coordenado e Redis com TLS/Cluster
-  conforme o ambiente.
+- **Coordenação entre réplicas**: configuração/histórico/auditoria são locais
+  por instância; o gateway não descobre Sentinel/Cluster Redis (aceita
+  `redis://`/`rediss://` com ACL, use endpoint gerenciado/HA na frente). Em
+  multi-réplica, use GitOps/volume compartilhado + reload coordenado e
+  storage compartilhado para histórico/auditoria. Veja
+  [`PRODUCTION-READINESS.md`](PRODUCTION-READINESS.md).
 - **Auditoria imutável**: o diário é append-only com hash chain local; para
   conformidade, envie para SIEM/WORM com retenção e alerta de integridade.
 - **Canary/chaos/SLO**: o gateway expõe métricas e trace IDs, mas rollout
@@ -110,5 +112,8 @@ revisado pelo time de segurança e validado por pentest/auditoria externa.
   pentest independente, threat model revisado, gestão de vulnerabilidades,
   resposta a incidentes, DPO/DPIA e evidências organizacionais — não são
   obtidos apenas por código.
-- **Persistência de revogações JWT**: o store é em memória por processo; em
-  múltiplas réplicas, propague as revogações ou use armazenamento compartilhado.
+- **Persistência de revogações JWT**: com `redis.url` configurado as revogações
+  são compartilhadas entre réplicas em sorted set (`prefix:jwt:revoked`), com
+  falha fechada por padrão no plugin JWT (`revocation_fail_open: false`). Sem
+  Redis, o store é em memória por processo. Detalhes em
+  [`PRODUCTION-READINESS.md`](PRODUCTION-READINESS.md).

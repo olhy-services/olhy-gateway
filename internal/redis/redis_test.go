@@ -20,6 +20,7 @@ type fakeRedis struct {
 	values   map[string]string
 	counts   map[string]int64
 	ttls     map[string]string
+	zsets    map[string]map[string]float64
 }
 
 func startFakeRedis(t *testing.T) *fakeRedis {
@@ -28,7 +29,7 @@ func startFakeRedis(t *testing.T) *fakeRedis {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeRedis{ln: ln, values: map[string]string{}, counts: map[string]int64{}, ttls: map[string]string{}}
+	f := &fakeRedis{ln: ln, values: map[string]string{}, counts: map[string]int64{}, ttls: map[string]string{}, zsets: map[string]map[string]float64{}}
 	go f.serve()
 	t.Cleanup(func() { _ = ln.Close() })
 	return f
@@ -109,6 +110,86 @@ func (f *fakeRedis) handle(conn net.Conn) {
 			}
 			f.mu.Unlock()
 			_, _ = fmt.Fprintf(conn, ":%d\r\n", n)
+		case "ZADD":
+			score, _ := strconv.ParseFloat(args[2], 64)
+			f.mu.Lock()
+			if f.zsets[args[1]] == nil {
+				f.zsets[args[1]] = map[string]float64{}
+			}
+			_, existed := f.zsets[args[1]][args[3]]
+			f.zsets[args[1]][args[3]] = score
+			f.mu.Unlock()
+			if existed {
+				_, _ = io.WriteString(conn, ":0\r\n")
+			} else {
+				_, _ = io.WriteString(conn, ":1\r\n")
+			}
+		case "ZREM":
+			f.mu.Lock()
+			_, existed := f.zsets[args[1]][args[2]]
+			delete(f.zsets[args[1]], args[2])
+			f.mu.Unlock()
+			if existed {
+				_, _ = io.WriteString(conn, ":1\r\n")
+			} else {
+				_, _ = io.WriteString(conn, ":0\r\n")
+			}
+		case "ZREMRANGEBYSCORE":
+			min, max := parseScoreBound(args[2]), parseScoreBound(args[3])
+			f.mu.Lock()
+			n := 0
+			for member, score := range f.zsets[args[1]] {
+				if score >= min && score <= max {
+					delete(f.zsets[args[1]], member)
+					n++
+				}
+			}
+			f.mu.Unlock()
+			_, _ = fmt.Fprintf(conn, ":%d\r\n", n)
+		case "ZSCORE":
+			f.mu.Lock()
+			score, ok := f.zsets[args[1]][args[2]]
+			f.mu.Unlock()
+			if !ok {
+				_, _ = io.WriteString(conn, "$-1\r\n")
+				continue
+			}
+			raw := strconv.FormatFloat(score, 'f', -1, 64)
+			_, _ = fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(raw), raw)
+		case "ZRANGEBYSCORE":
+			min, max := parseScoreBound(args[2]), parseScoreBound(args[3])
+			withScores := len(args) > 4 && strings.ToUpper(args[4]) == "WITHSCORES"
+			f.mu.Lock()
+			type item struct {
+				member string
+				score  float64
+			}
+			var items []item
+			for member, score := range f.zsets[args[1]] {
+				if score >= min && score <= max {
+					items = append(items, item{member, score})
+				}
+			}
+			f.mu.Unlock()
+			for i := 0; i < len(items); i++ {
+				for j := i + 1; j < len(items); j++ {
+					if items[j].score < items[i].score || (items[j].score == items[i].score && items[j].member < items[i].member) {
+						items[i], items[j] = items[j], items[i]
+					}
+				}
+			}
+			count := len(items)
+			if withScores {
+				count *= 2
+			}
+			_, _ = fmt.Fprintf(conn, "*%d\r\n", count)
+			for _, it := range items {
+				_, _ = fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(it.member), it.member)
+				if withScores {
+					raw := strconv.FormatFloat(it.score, 'f', -1, 64)
+					_, _ = fmt.Fprintf(conn, "$%d\r\n%s\r\n", len(raw), raw)
+				}
+			}
 		default:
 			_, _ = io.WriteString(conn, "-ERR unknown command\r\n")
 		}
@@ -146,6 +227,52 @@ func readCommand(r *bufio.Reader) ([]string, error) {
 		args = append(args, string(buf[:l]))
 	}
 	return args, nil
+}
+
+func parseScoreBound(raw string) float64 {
+	switch raw {
+	case "-inf":
+		return -1e300
+	case "+inf":
+		return 1e300
+	}
+	v, _ := strconv.ParseFloat(raw, 64)
+	return v
+}
+
+func TestSortedSetOperations(t *testing.T) {
+	f := startFakeRedis(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := Dial(ctx, "redis://"+f.ln.Addr().String(), "", 0, 4, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if err := c.ZAdd(ctx, "z", 100, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ZAdd(ctx, "z", 200, "b"); err != nil {
+		t.Fatal(err)
+	}
+	score, ok, err := c.ZScore(ctx, "z", "a")
+	if err != nil || !ok || score != 100 {
+		t.Fatalf("zscore = %v %v %v", score, ok, err)
+	}
+	items, err := c.ZRangeByScoreWithScores(ctx, "z", 50)
+	if err != nil || len(items) != 2 || items[0].Member != "a" || items[1].Member != "b" {
+		t.Fatalf("zrange = %+v, %v", items, err)
+	}
+	n, err := c.ZRemRangeByScore(ctx, "z", 0, 150)
+	if err != nil || n != 1 {
+		t.Fatalf("zremrange = %d, %v", n, err)
+	}
+	if _, ok, _ := c.ZScore(ctx, "z", "a"); ok {
+		t.Fatal("expired member remained")
+	}
+	if n, err := c.ZRem(ctx, "z", "b"); err != nil || n != 1 {
+		t.Fatalf("zrem = %d, %v", n, err)
+	}
 }
 
 func TestClientAuthSelectCommandsAndAtomicWindow(t *testing.T) {

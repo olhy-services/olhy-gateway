@@ -16,6 +16,12 @@ plataforma com várias equipes e serviços.
 > **Status:** pré-1.0, em desenvolvimento ativo. A configuração e a admin API
 > podem mudar entre versões; não há compromisso de compatibilidade com formatos
 > antigos. Contribuições são bem-vindas — veja [`CONTRIBUTING.pt-BR.md`](CONTRIBUTING.pt-BR.md).
+>
+> **Ambiente de produção/regulado:** leia [`PRODUCTION-READINESS.md`](PRODUCTION-READINESS.md)
+> e [`THREAT-MODEL.md`](THREAT-MODEL.md) antes de expor o gateway. Eles listam o
+> que está garantido no código e quais controles (WAF/DDoS de borda, KMS/HSM,
+> SIEM/WORM, coordenação multi-réplica, pentest/compliance) precisam existir fora
+> do binário.
 
 A landing page fica em [`site/`](site/README.md) e é publicada no GitHub Pages
 por [`.github/workflows/pages.yml`](.github/workflows/pages.yml) em

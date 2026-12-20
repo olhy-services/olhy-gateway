@@ -1,8 +1,13 @@
 package plugin
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/olhy-services/olhy-gateway/internal/redis"
 )
 
 // RevocationEntry is one revoked JWT ID.
@@ -104,4 +109,75 @@ func (s *RevocationStore) pruneLocked(now time.Time) {
 			delete(s.entries, jti)
 		}
 	}
+}
+
+func revocationRedisKey(prefix string) string {
+	if strings.TrimSpace(prefix) == "" {
+		prefix = "olhy-gateway"
+	}
+	return prefix + ":jwt:revoked"
+}
+
+// RevokeJTI stores a revocation in Redis so every replica rejects the token.
+// Entries expire lazily (sorted-set score = unix milliseconds of token expiry).
+func RevokeJTI(ctx context.Context, client *redis.Client, prefix, jti string, expiresAt time.Time) error {
+	if client == nil || jti == "" {
+		return nil
+	}
+	key := revocationRedisKey(prefix)
+	now := time.Now().UnixMilli()
+	if _, err := client.ZRemRangeByScore(ctx, key, 0, now); err != nil {
+		return err
+	}
+	return client.ZAdd(ctx, key, expiresAt.UnixMilli(), jti)
+}
+
+// IsJTIRevoked checks the shared Redis revocation set.
+func IsJTIRevoked(ctx context.Context, client *redis.Client, prefix, jti string) (bool, error) {
+	if client == nil || jti == "" {
+		return false, nil
+	}
+	key := revocationRedisKey(prefix)
+	score, ok, err := client.ZScore(ctx, key, jti)
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		return false, nil
+	}
+	if int64(score) <= time.Now().UnixMilli() {
+		_, _ = client.ZRem(ctx, key, jti)
+		return false, nil
+	}
+	return true, nil
+}
+
+// UnrevokeJTI removes a revocation from Redis.
+func UnrevokeJTI(ctx context.Context, client *redis.Client, prefix, jti string) error {
+	if client == nil || jti == "" {
+		return nil
+	}
+	_, err := client.ZRem(ctx, revocationRedisKey(prefix), jti)
+	return err
+}
+
+// ListRevokedJTI lists active shared revocations.
+func ListRevokedJTI(ctx context.Context, client *redis.Client, prefix string) ([]RevocationEntry, error) {
+	if client == nil {
+		return nil, nil
+	}
+	key := revocationRedisKey(prefix)
+	now := time.Now().UnixMilli()
+	if _, err := client.ZRemRangeByScore(ctx, key, 0, now); err != nil {
+		return nil, fmt.Errorf("redis revocation prune: %w", err)
+	}
+	items, err := client.ZRangeByScoreWithScores(ctx, key, now)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RevocationEntry, 0, len(items))
+	for _, item := range items {
+		out = append(out, RevocationEntry{JTI: item.Member, ExpiresAt: time.UnixMilli(int64(item.Score))})
+	}
+	return out, nil
 }

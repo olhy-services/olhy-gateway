@@ -163,6 +163,26 @@ func TestAdminTwoPersonApproval(t *testing.T) {
 	}
 }
 
+func TestAdminJWTRevocationEndpoints(t *testing.T) {
+	f := newFixture(t)
+	rec := f.request(t, http.MethodPost, "/api/v1/security/jwt/revocations", testToken, []byte(`{"jti":"token-123","ttl_seconds":60}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("revoke status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = f.request(t, http.MethodGet, "/api/v1/security/jwt/revocations", testToken, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "token-123") {
+		t.Fatalf("list = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = f.request(t, http.MethodDelete, "/api/v1/security/jwt/revocations/token-123", testToken, nil)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("unrevoke status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = f.request(t, http.MethodGet, "/api/v1/security/jwt/revocations", testToken, nil)
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "token-123") {
+		t.Fatalf("list after delete = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func signTestJWT(t *testing.T, key *rsa.PrivateKey, kid string, claims map[string]any) string {
 	t.Helper()
 	header, _ := json.Marshal(map[string]any{"alg": "RS256", "typ": "JWT", "kid": kid})

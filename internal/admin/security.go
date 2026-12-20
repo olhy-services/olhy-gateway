@@ -1,11 +1,28 @@
 package admin
 
 import (
+	"context"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/olhy-services/olhy-gateway/internal/plugin"
+	"github.com/olhy-services/olhy-gateway/internal/redis"
 )
+
+func (s *Server) revocationRedis() (*redis.Client, string) {
+	snap := s.Runtime.Current()
+	if snap == nil || snap.Redis == nil {
+		return nil, ""
+	}
+	prefix := "olhy-gateway"
+	if snap.Config != nil && snap.Config.Redis != nil && snap.Config.Redis.Prefix != "" {
+		prefix = snap.Config.Redis.Prefix
+	}
+	return snap.Redis, prefix
+}
 
 func (s *Server) handleRotateNamedToken(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
@@ -24,7 +41,29 @@ func (s *Server) handleRotateNamedToken(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleRevocationList(w http.ResponseWriter, r *http.Request) {
-	entries := s.Runtime.Revocations().List()
+	merged := map[string]time.Time{}
+	for _, e := range s.Runtime.Revocations().List() {
+		merged[e.JTI] = e.ExpiresAt
+	}
+	if client, prefix := s.revocationRedis(); client != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		remote, err := plugin.ListRevokedJTI(ctx, client, prefix)
+		cancel()
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "could not read shared revocation store")
+			return
+		}
+		for _, e := range remote {
+			if cur, ok := merged[e.JTI]; !ok || e.ExpiresAt.After(cur) {
+				merged[e.JTI] = e.ExpiresAt
+			}
+		}
+	}
+	entries := make([]plugin.RevocationEntry, 0, len(merged))
+	for jti, exp := range merged {
+		entries = append(entries, plugin.RevocationEntry{JTI: jti, ExpiresAt: exp})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].JTI < entries[j].JTI })
 	writeJSON(w, http.StatusOK, map[string]any{"revocations": entries, "count": len(entries)})
 }
 
@@ -64,6 +103,15 @@ func (s *Server) handleRevokeJTI(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "expires_at must be in the future")
 		return
 	}
+	if client, prefix := s.revocationRedis(); client != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		err := plugin.RevokeJTI(ctx, client, prefix, jti, expires)
+		cancel()
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "could not persist revocation in shared store")
+			return
+		}
+	}
 	s.Runtime.Revocations().Revoke(jti, expires)
 	s.auditRequest(r, "jwt.revoke", jti, "expires_at="+expires.UTC().Format(time.RFC3339))
 	writeJSON(w, http.StatusOK, map[string]any{"jti": jti, "expires_at": expires.UTC(), "revoked": true})
@@ -74,6 +122,15 @@ func (s *Server) handleUnrevokeJTI(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(jti) == "" {
 		writeError(w, http.StatusBadRequest, "jti is required")
 		return
+	}
+	if client, prefix := s.revocationRedis(); client != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		err := plugin.UnrevokeJTI(ctx, client, prefix, jti)
+		cancel()
+		if err != nil {
+			writeError(w, http.StatusServiceUnavailable, "could not update shared revocation store")
+			return
+		}
 	}
 	s.Runtime.Revocations().Unrevoke(jti)
 	s.auditRequest(r, "jwt.unrevoke", jti, "")

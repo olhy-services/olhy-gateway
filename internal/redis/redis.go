@@ -322,6 +322,99 @@ func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (boo
 	return n == 1, nil
 }
 
+// ZAdd adds or updates a member in a sorted set.
+func (c *Client) ZAdd(ctx context.Context, key string, score int64, member string) error {
+	_, err := c.Do(ctx, "ZADD", key, score, member)
+	return err
+}
+
+// ZRem removes a member from a sorted set.
+func (c *Client) ZRem(ctx context.Context, key, member string) (int64, error) {
+	reply, err := c.Do(ctx, "ZREM", key, member)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := reply.(int64)
+	return n, nil
+}
+
+// ZRemRangeByScore removes sorted-set members with score within [min, max].
+func (c *Client) ZRemRangeByScore(ctx context.Context, key string, min, max int64) (int64, error) {
+	reply, err := c.Do(ctx, "ZREMRANGEBYSCORE", key, min, max)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := reply.(int64)
+	return n, nil
+}
+
+// ZScore returns the score of member when present.
+func (c *Client) ZScore(ctx context.Context, key, member string) (float64, bool, error) {
+	reply, err := c.Do(ctx, "ZSCORE", key, member)
+	if err != nil {
+		return 0, false, err
+	}
+	if reply == nil {
+		return 0, false, nil
+	}
+	var raw string
+	switch v := reply.(type) {
+	case []byte:
+		raw = string(v)
+	case string:
+		raw = v
+	default:
+		return 0, false, fmt.Errorf("redis: unexpected ZSCORE reply %T", reply)
+	}
+	score, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return 0, false, err
+	}
+	return score, true, nil
+}
+
+// ScoredMember is one sorted-set member and its score.
+type ScoredMember struct {
+	Member string
+	Score  float64
+}
+
+// ZRangeByScoreWithScores returns members with score >= min, ordered by score.
+func (c *Client) ZRangeByScoreWithScores(ctx context.Context, key string, min int64) ([]ScoredMember, error) {
+	reply, err := c.Do(ctx, "ZRANGEBYSCORE", key, min, "+inf", "WITHSCORES")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := reply.([]any)
+	if !ok {
+		if reply == nil {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("redis: unexpected ZRANGEBYSCORE reply %T", reply)
+	}
+	out := make([]ScoredMember, 0, len(items)/2)
+	for i := 0; i+1 < len(items); i += 2 {
+		member := anyToString(items[i])
+		score, err := strconv.ParseFloat(anyToString(items[i+1]), 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, ScoredMember{Member: member, Score: score})
+	}
+	return out, nil
+}
+
+func anyToString(v any) string {
+	switch t := v.(type) {
+	case string:
+		return t
+	case []byte:
+		return string(t)
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
 // incrWindowScript atomically increments a counter and sets its expiration on
 // first use, avoiding a key that never expires if the process dies between
 // INCR and PEXPIRE.

@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"context"
 	"crypto/subtle"
 	"encoding/base64"
 	"net/http"
@@ -187,36 +188,38 @@ func parseBasicAuth(header string) (string, string, bool) {
 
 type jwtAuth struct {
 	base
-	verifier        *jwt.Verifier
-	consumerVerif   map[string]*jwt.Verifier
-	header          string
-	tokenParam      string
-	issuer          string
-	audience        string
-	leeway          time.Duration
-	requireExp      bool
-	requireJTI      bool
-	consumerClaim   string
-	hideCredentials bool
-	requireConsumer bool
-	env             *plugin.Env
+	verifier           *jwt.Verifier
+	consumerVerif      map[string]*jwt.Verifier
+	header             string
+	tokenParam         string
+	issuer             string
+	audience           string
+	leeway             time.Duration
+	requireExp         bool
+	requireJTI         bool
+	revocationFailOpen bool
+	consumerClaim      string
+	hideCredentials    bool
+	requireConsumer    bool
+	env                *plugin.Env
 }
 
 func newJWTAuth(raw map[string]any, env *plugin.Env) (plugin.Instance, error) {
 	p := &jwtAuth{
-		base:            base{name: "jwt", priority: 32},
-		header:          plugin.String(raw, "header", "Authorization"),
-		tokenParam:      plugin.String(raw, "token_param", ""),
-		issuer:          plugin.String(raw, "issuer", ""),
-		audience:        plugin.String(raw, "audience", ""),
-		leeway:          plugin.Duration(raw, "leeway", 30*time.Second),
-		requireExp:      plugin.Bool(raw, "require_exp", true),
-		requireJTI:      plugin.Bool(raw, "require_jti", false),
-		consumerClaim:   plugin.String(raw, "consumer_claim", "sub"),
-		hideCredentials: plugin.Bool(raw, "hide_credentials", true),
-		requireConsumer: plugin.Bool(raw, "require_consumer", false),
-		env:             env,
-		consumerVerif:   map[string]*jwt.Verifier{},
+		base:               base{name: "jwt", priority: 32},
+		header:             plugin.String(raw, "header", "Authorization"),
+		tokenParam:         plugin.String(raw, "token_param", ""),
+		issuer:             plugin.String(raw, "issuer", ""),
+		audience:           plugin.String(raw, "audience", ""),
+		leeway:             plugin.Duration(raw, "leeway", 30*time.Second),
+		requireExp:         plugin.Bool(raw, "require_exp", true),
+		requireJTI:         plugin.Bool(raw, "require_jti", false),
+		revocationFailOpen: plugin.Bool(raw, "revocation_fail_open", false),
+		consumerClaim:      plugin.String(raw, "consumer_claim", "sub"),
+		hideCredentials:    plugin.Bool(raw, "hide_credentials", true),
+		requireConsumer:    plugin.Bool(raw, "require_consumer", false),
+		env:                env,
+		consumerVerif:      map[string]*jwt.Verifier{},
 	}
 	algorithm := strings.ToUpper(plugin.String(raw, "algorithm", ""))
 	secret := plugin.String(raw, "secret", "")
@@ -319,6 +322,20 @@ func (p *jwtAuth) OnRequest(ctx *plugin.Context) error {
 	if jti != "" && p.env != nil && p.env.Revocations != nil && p.env.Revocations.IsRevoked(jti) {
 		p.challenge(ctx, "Token revoked")
 		return nil
+	}
+	if jti != "" && p.env != nil && p.env.Redis != nil {
+		rctx, cancel := context.WithTimeout(ctx.R.Context(), 500*time.Millisecond)
+		revoked, err := plugin.IsJTIRevoked(rctx, p.env.Redis, p.env.RedisPrefix, jti)
+		cancel()
+		if err != nil {
+			if !p.revocationFailOpen {
+				p.challenge(ctx, "Token revocation check unavailable")
+				return nil
+			}
+		} else if revoked {
+			p.challenge(ctx, "Token revoked")
+			return nil
+		}
 	}
 
 	if entry != nil {
