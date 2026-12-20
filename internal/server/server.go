@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -223,5 +224,62 @@ func buildTLS(c *config.TLS) (*tls.Config, error) {
 		cfg.ClientCAs = pool
 		cfg.ClientAuth = tls.RequireAndVerifyClientCert
 	}
+	if c.ClientCRL != "" {
+		raw, err := os.ReadFile(c.ClientCRL)
+		if err != nil {
+			return nil, fmt.Errorf("read client crl: %w", err)
+		}
+		crls, err := parseCRLs(raw)
+		if err != nil {
+			return nil, fmt.Errorf("parse client crl: %w", err)
+		}
+		cfg.VerifyConnection = func(state tls.ConnectionState) error {
+			if len(state.PeerCertificates) == 0 {
+				return nil
+			}
+			now := time.Now()
+			for _, rl := range crls {
+				if !rl.NextUpdate.IsZero() && now.After(rl.NextUpdate) {
+					return fmt.Errorf("revocation list expired at %s", rl.NextUpdate.UTC().Format(time.RFC3339))
+				}
+				for _, cert := range state.PeerCertificates {
+					if string(cert.RawIssuer) != string(rl.RawIssuer) {
+						continue
+					}
+					for _, entry := range rl.RevokedCertificateEntries {
+						if entry.SerialNumber.Cmp(cert.SerialNumber) == 0 {
+							return fmt.Errorf("client certificate revoked")
+						}
+					}
+				}
+			}
+			return nil
+		}
+	}
 	return cfg, nil
+}
+
+func parseCRLs(raw []byte) ([]*x509.RevocationList, error) {
+	var crls []*x509.RevocationList
+	rest := raw
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		rl, err := x509.ParseRevocationList(block.Bytes)
+		if err != nil {
+			return nil, err
+		}
+		crls = append(crls, rl)
+	}
+	if len(crls) == 0 {
+		rl, err := x509.ParseRevocationList(raw)
+		if err != nil {
+			return nil, err
+		}
+		crls = append(crls, rl)
+	}
+	return crls, nil
 }

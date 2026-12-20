@@ -51,7 +51,8 @@ func NewManager(groups map[string]*balancer.Group, insecureTLS bool, log *slog.L
 		MaxIdleConns:        64,
 		MaxIdleConnsPerHost: 8,
 		IdleConnTimeout:     90 * time.Second,
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: insecureTLS, MinVersion: tls.VersionTLS12},
+		// #nosec G402 -- mirrors the operator-controlled upstream TLS setting.
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: insecureTLS, MinVersion: tls.VersionTLS12},
 	}
 	if log == nil {
 		log = slog.Default()

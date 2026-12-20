@@ -79,10 +79,16 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tokenConfigured := cfg.Admin.Token != ""
+	for _, t := range cfg.Admin.Tokens {
+		if t.Token != "" {
+			tokenConfigured = true
+		}
+	}
 	redactSecrets(cfg)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"config":           cfg,
 		"token_configured": tokenConfigured,
+		"oidc_configured":  cfg.Admin.OIDC != nil,
 	})
 }
 
@@ -90,8 +96,37 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 // console never echoes them back to the browser.
 func redactSecrets(cfg *config.Config) {
 	cfg.Admin.Token = ""
+	for i := range cfg.Admin.Tokens {
+		cfg.Admin.Tokens[i].Token = ""
+	}
 	if cfg.Redis != nil {
 		cfg.Redis.Password = ""
+	}
+}
+
+// mergeSecretsForValidation copies preserved secret fields from current into
+// candidate so validation and proposals see the same document that would be
+// applied.
+func mergeSecretsForValidation(candidate, current *config.Config) {
+	if current == nil {
+		return
+	}
+	if candidate.Admin.Token == "" {
+		candidate.Admin.Token = current.Admin.Token
+	}
+	prev := make(map[string]string, len(current.Admin.Tokens))
+	for _, t := range current.Admin.Tokens {
+		prev[t.Name] = t.Token
+	}
+	for i := range candidate.Admin.Tokens {
+		if candidate.Admin.Tokens[i].Token == "" {
+			if tok, ok := prev[candidate.Admin.Tokens[i].Name]; ok {
+				candidate.Admin.Tokens[i].Token = tok
+			}
+		}
+	}
+	if candidate.Redis != nil && current.Redis != nil && candidate.Redis.Password == "" {
+		candidate.Redis.Password = current.Redis.Password
 	}
 }
 
@@ -107,14 +142,43 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.Control.Apply(cfg, true); err != nil {
+	mergeSecretsForValidation(cfg, previous)
+	if err := cfg.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	p := principalFrom(r)
+	if previous != nil && previous.Admin.RequireApproval && r.URL.Query().Get("direct") != "1" {
+		// Two-person rule: the proposal is stored and must be approved by a
+		// different principal before it can reach the data plane.
+		change := s.proposeChange(p.Name, raw, hashRawConfig(cfg))
+		s.auditRequest(r, "config.propose", change.ID, "hash="+change.Hash)
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"pending":           true,
+			"requires_approval": true,
+			"change_id":         change.ID,
+			"proposed_by":       change.Actor,
+			"proposed_at":       change.Time,
+			"config_hash":       change.Hash,
+		})
+		return
+	}
+	// Re-unmarshal a fresh document so applying never shares state with the
+	// validation copy above.
+	fresh, err := config.Unmarshal(raw)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.Control.ApplyAs(fresh, true, p.Name); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.auditRequest(r, "config.apply", s.Control.Status().Version, "hash="+s.Control.Status().Hash)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"applied":  true,
 		"status":   s.Control.Status(),
-		"warnings": listenerWarnings(previous, cfg),
+		"warnings": listenerWarnings(previous, fresh),
 	})
 }
 
@@ -129,14 +193,7 @@ func (s *Server) handleValidateConfig(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if current := s.Control.CurrentRef(); current != nil {
-		if cfg.Admin.Token == "" {
-			cfg.Admin.Token = current.Admin.Token
-		}
-		if cfg.Redis != nil && current.Redis != nil && cfg.Redis.Password == "" {
-			cfg.Redis.Password = current.Redis.Password
-		}
-	}
+	mergeSecretsForValidation(cfg, s.Control.CurrentRef())
 	if err := cfg.Validate(); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -151,10 +208,12 @@ func (s *Server) handleValidateConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleReload(w http.ResponseWriter, r *http.Request) {
-	if err := s.Control.Reload(); err != nil {
+	p := principalFrom(r)
+	if err := s.Control.ReloadAs(p.Name); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.auditRequest(r, "config.reload", s.Control.Status().Version, "hash="+s.Control.Status().Hash)
 	writeJSON(w, http.StatusOK, map[string]any{"reloaded": true, "status": s.Control.Status()})
 }
 
@@ -166,6 +225,12 @@ func (s *Server) handleExportConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Query().Get("secrets") != "1" {
 		redactSecrets(cfg)
+	} else {
+		if roleRank(principalFrom(r).Role) < roleRank(RoleAdmin) {
+			writeError(w, http.StatusForbidden, "admin role required to export secrets")
+			return
+		}
+		s.auditRequest(r, "config.export_secrets", "", "")
 	}
 	data, err := config.MarshalYAML(cfg)
 	if err != nil {
@@ -395,10 +460,11 @@ func (s *Server) handleSetUI(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "accent must be a hex color like #0b6b4f")
 		return
 	}
-	if err := s.Control.SetUIBranding(body.Title, body.LogoText, body.Accent); err != nil {
+	if err := s.Control.SetUIBrandingAs(principalFrom(r).Name, body.Title, body.LogoText, body.Accent); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.auditRequest(r, "ui.update", "branding", "title="+body.Title+" logo="+body.LogoText)
 	cfg := s.Control.CurrentRef()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"title":     cfg.UI.Title,
@@ -413,10 +479,11 @@ func (s *Server) handleRotateToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not generate a new token")
 		return
 	}
-	if err := s.Control.RotateAdminToken(token); err != nil {
+	if err := s.Control.RotateAdminTokenAs(principalFrom(r).Name, token); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.auditRequest(r, "token.rotate", "default", "")
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "rotated": true})
 }
 

@@ -20,37 +20,41 @@ import (
 type Metrics struct {
 	Started time.Time
 
-	Requests         *CounterVec
-	Duration         *HistogramVec
-	UpstreamDuration *HistogramVec
-	InFlight         *Gauge
-	UpstreamErrors   *CounterVec
-	Cache            *CounterVec
-	RateLimited      *CounterVec
-	CircuitOpen      *CounterVec
-	ConfigReloads    *Counter
-	ConfigErrors     *Counter
-	UpstreamTargets  *GaugeVec
-	HealthyTargets   *GaugeVec
+	Requests          *CounterVec
+	Duration          *HistogramVec
+	UpstreamDuration  *HistogramVec
+	InFlight          *Gauge
+	UpstreamErrors    *CounterVec
+	Cache             *CounterVec
+	RateLimited       *CounterVec
+	CircuitOpen       *CounterVec
+	ConfigReloads     *Counter
+	ConfigErrors      *Counter
+	UpstreamTargets   *GaugeVec
+	HealthyTargets    *GaugeVec
+	ResponseBytes     *CounterVec
+	AdminAuthFailures *Counter
 }
 
 // New creates the metric set with standard buckets.
 func New() *Metrics {
 	buckets := []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 	return &Metrics{
-		Started:          time.Now(),
-		Requests:         NewCounterVec("olhy_http_requests_total", "Total HTTP requests handled.", "route", "service", "method", "status"),
-		Duration:         NewHistogramVec("olhy_http_request_duration_seconds", "Request duration in seconds.", buckets, "route", "service"),
-		UpstreamDuration: NewHistogramVec("olhy_upstream_duration_seconds", "Upstream response duration in seconds.", buckets, "route", "service"),
-		InFlight:         NewGauge("olhy_http_in_flight_requests", "Requests currently being served."),
-		UpstreamErrors:   NewCounterVec("olhy_upstream_errors_total", "Upstream transport failures.", "route", "service", "reason"),
-		Cache:            NewCounterVec("olhy_cache_events_total", "Proxy cache events.", "result"),
-		RateLimited:      NewCounterVec("olhy_rate_limited_total", "Requests rejected by rate limiting.", "route"),
-		CircuitOpen:      NewCounterVec("olhy_circuit_open_total", "Requests rejected by an open circuit breaker.", "route"),
-		ConfigReloads:    NewCounter("olhy_config_reloads_total", "Successful configuration swaps."),
-		ConfigErrors:     NewCounter("olhy_config_errors_total", "Failed configuration swaps."),
-		UpstreamTargets:  NewGaugeVec("olhy_upstream_targets", "Configured targets per upstream.", "upstream"),
-		HealthyTargets:   NewGaugeVec("olhy_upstream_targets_healthy", "Healthy targets per upstream.", "upstream"),
+		Started:           time.Now(),
+		Requests:          NewCounterVec("olhy_http_requests_total", "Total HTTP requests handled.", "route", "service", "method", "status"),
+		Duration:          NewHistogramVec("olhy_http_request_duration_seconds", "Request duration in seconds.", buckets, "route", "service"),
+		UpstreamDuration:  NewHistogramVec("olhy_upstream_duration_seconds", "Upstream response duration in seconds.", buckets, "route", "service"),
+		InFlight:          NewGauge("olhy_http_in_flight_requests", "Requests currently being served."),
+		UpstreamErrors:    NewCounterVec("olhy_upstream_errors_total", "Upstream transport failures.", "route", "service", "reason"),
+		Cache:             NewCounterVec("olhy_cache_events_total", "Proxy cache events.", "result"),
+		RateLimited:       NewCounterVec("olhy_rate_limited_total", "Requests rejected by rate limiting.", "route"),
+		CircuitOpen:       NewCounterVec("olhy_circuit_open_total", "Requests rejected by an open circuit breaker.", "route"),
+		ConfigReloads:     NewCounter("olhy_config_reloads_total", "Successful configuration swaps."),
+		ConfigErrors:      NewCounter("olhy_config_errors_total", "Failed configuration swaps."),
+		UpstreamTargets:   NewGaugeVec("olhy_upstream_targets", "Configured targets per upstream.", "upstream"),
+		HealthyTargets:    NewGaugeVec("olhy_upstream_targets_healthy", "Healthy targets per upstream.", "upstream"),
+		ResponseBytes:     NewCounterVec("olhy_http_response_bytes_total", "Response body bytes written.", "route", "service"),
+		AdminAuthFailures: NewCounter("olhy_admin_auth_failures_total", "Failed control-plane authentication attempts."),
 	}
 }
 
@@ -84,6 +88,8 @@ func (m *Metrics) Handler() http.Handler {
 		m.ConfigErrors.write(&b)
 		m.UpstreamTargets.write(&b)
 		m.HealthyTargets.write(&b)
+		m.ResponseBytes.write(&b)
+		m.AdminAuthFailures.write(&b)
 		_, _ = w.Write([]byte(b.String()))
 	})
 }

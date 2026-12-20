@@ -54,6 +54,8 @@ type Context struct {
 	Resp     *Response
 	Vars     map[string]any
 	Start    time.Time
+	TraceID  string
+	SpanID   string
 	Err      error
 
 	aborted bool
@@ -170,6 +172,7 @@ type Env struct {
 	Consumers      *Consumers
 	Config         *config.Config
 	TrustedProxies []*net.IPNet
+	Revocations    *RevocationStore
 }
 
 // Factory builds a plugin from raw configuration.

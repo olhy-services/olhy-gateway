@@ -25,6 +25,7 @@ func (e Error) Error() string { return string(e) }
 // Client is a small connection pool.
 type Client struct {
 	addr     string
+	username string
 	password string
 	db       int
 	timeout  time.Duration
@@ -60,8 +61,12 @@ func Dial(ctx context.Context, rawURL, password string, db, poolSize int, timeou
 	if !strings.Contains(addr, ":") {
 		addr += ":6379"
 	}
-	if password == "" && u.User != nil {
-		password, _ = u.User.Password()
+	username := ""
+	if u.User != nil {
+		username = u.User.Username()
+		if password == "" {
+			password, _ = u.User.Password()
+		}
 	}
 	if db == 0 && u.Path != "" && u.Path != "/" {
 		if n, err := strconv.Atoi(strings.TrimPrefix(u.Path, "/")); err == nil {
@@ -70,6 +75,7 @@ func Dial(ctx context.Context, rawURL, password string, db, poolSize int, timeou
 	}
 	c := &Client{
 		addr:     addr,
+		username: username,
 		password: password,
 		db:       db,
 		timeout:  timeout,
@@ -203,7 +209,11 @@ func (c *Client) dial(ctx context.Context) (*conn, error) {
 	cn := &conn{c: raw, br: bufio.NewReaderSize(raw, 16<<10), bw: bufio.NewWriterSize(raw, 16<<10)}
 	_ = cn.c.SetDeadline(time.Now().Add(c.timeout))
 	if c.password != "" {
-		if err := writeCommand(cn.bw, []any{"AUTH", c.password}); err != nil {
+		authArgs := []any{"AUTH", c.password}
+		if c.username != "" {
+			authArgs = []any{"AUTH", c.username, c.password}
+		}
+		if err := writeCommand(cn.bw, authArgs); err != nil {
 			_ = raw.Close()
 			return nil, err
 		}
@@ -310,6 +320,27 @@ func (c *Client) Expire(ctx context.Context, key string, ttl time.Duration) (boo
 	}
 	n, _ := reply.(int64)
 	return n == 1, nil
+}
+
+// incrWindowScript atomically increments a counter and sets its expiration on
+// first use, avoiding a key that never expires if the process dies between
+// INCR and PEXPIRE.
+const incrWindowScript = `local n = redis.call('INCR', KEYS[1])
+if n == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end
+return n`
+
+// IncrWindow atomically increments key and sets a millisecond TTL when the key
+// is created.
+func (c *Client) IncrWindow(ctx context.Context, key string, ttl time.Duration) (int64, error) {
+	reply, err := c.Do(ctx, "EVAL", incrWindowScript, 1, key, ttl.Milliseconds())
+	if err != nil {
+		return 0, err
+	}
+	n, ok := reply.(int64)
+	if !ok {
+		return 0, fmt.Errorf("redis: unexpected EVAL reply %T", reply)
+	}
+	return n, nil
 }
 
 func writeCommand(w *bufio.Writer, args []any) error {

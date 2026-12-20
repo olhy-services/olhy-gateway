@@ -9,10 +9,12 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/olhy-services/olhy-gateway/internal/admin"
+	"github.com/olhy-services/olhy-gateway/internal/audit"
 	"github.com/olhy-services/olhy-gateway/internal/config"
 	"github.com/olhy-services/olhy-gateway/internal/control"
 	"github.com/olhy-services/olhy-gateway/internal/logging"
@@ -79,6 +81,18 @@ func run() error {
 
 	proxyHandler := proxy.New(runtimeManager, m, tel, log, version.String())
 	adminServer := admin.New(controller, runtimeManager, tel, m, log)
+	auditPath := cfg.Admin.AuditFile
+	if auditPath == "" && *configPath != "" {
+		auditPath = filepath.Join(filepath.Dir(*configPath), "admin-audit.jsonl")
+	}
+	if auditPath != "" {
+		journal, err := audit.Open(auditPath)
+		if err != nil {
+			return fmt.Errorf("admin audit: %w", err)
+		}
+		defer journal.Close()
+		adminServer.Audit = journal
+	}
 
 	srv := server.New(cfg, proxyHandler, adminServer.Handler(), log)
 	if err := srv.Start(); err != nil {
@@ -148,7 +162,7 @@ func loadConfig(path string) (*config.Config, error) {
 	cfg.ApplyDefaults()
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("no configuration file found at %s and defaults are not usable: %w\n"+
-			"create config/gateway.yaml or set OLHY_ADMIN_TOKEN (or admin.allow_insecure: true for local development)", path, err)
+			"create config/gateway.yaml or set OLHY_ADMIN_TOKEN/OLHY_ADMIN_TOKEN_FILE (or configure admin.tokens/admin.oidc)", path, err)
 	}
 	return cfg, nil
 }

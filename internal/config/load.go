@@ -12,6 +12,7 @@ import (
 // Load reads a YAML (or JSON) configuration file, applies defaults, environment
 // overrides and validation.
 func Load(path string) (*Config, error) {
+	// #nosec G304 -- configuration path is an operator-provided startup flag.
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read config: %w", err)

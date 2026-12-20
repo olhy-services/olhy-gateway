@@ -89,6 +89,7 @@ func run() error {
 		http: &http.Client{
 			Timeout: 30 * time.Second,
 			Transport: &http.Transport{
+				// #nosec G402 -- explicit -insecure CLI flag for local testing only.
 				TLSClientConfig: &tls.Config{InsecureSkipVerify: *insecure, MinVersion: tls.VersionTLS12},
 			},
 		},
@@ -251,6 +252,10 @@ func (c *client) config(args []string) error {
 		if action == "validate" {
 			return printResult(resp, "configuração válida")
 		}
+		if pending, ok := resp["pending"].(bool); ok && pending {
+			fmt.Printf("mudança pendente de aprovação (change_id=%v, proposto por %v)\n", resp["change_id"], resp["proposed_by"])
+			return nil
+		}
 		msg := "configuração aplicada"
 		if warnings, ok := resp["warnings"].([]any); ok && len(warnings) > 0 {
 			msg += fmt.Sprintf(" (%d aviso(s); reinicie para aplicar mudanças de listener)", len(warnings))
@@ -301,6 +306,7 @@ func (c *client) getRaw(path string) ([]byte, error) {
 		return nil, err
 	}
 	c.auth(req)
+	// #nosec G704 -- the target URL is supplied by the operator via -url/env.
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, networkError(err)
@@ -330,6 +336,7 @@ func (c *client) do(method, path string, body []byte, contentType string, dst an
 	}
 	req.Header.Set("Accept", "application/json")
 	c.auth(req)
+	// #nosec G704 -- the target URL is supplied by the operator via -url/env.
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return networkError(err)
@@ -413,6 +420,7 @@ func readInput(path string) ([]byte, error) {
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
+	// #nosec G304,G703 -- file path comes from the operator's CLI flag.
 	return os.ReadFile(path)
 }
 

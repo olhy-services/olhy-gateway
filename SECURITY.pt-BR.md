@@ -51,8 +51,13 @@ operacional (configuração aplicada errada).
   (exceto `/health`, `/ready` e `/api/v1/public/ui`).
 - O token é comparado em tempo constante (`crypto/subtle`); tentativas inválidas
   são limitadas por IP para dificultar força bruta.
-- Sem token configurado, o painel só sobe com `admin.allow_insecure: true`. Com
-  token definido, ele é sempre exigido — `allow_insecure` não abre o painel.
+- Credenciais são fail-closed: `admin.token` legado, `admin.tokens` nomeados com
+  papéis `viewer`/`operator`/`admin`, ou JWT OIDC (`admin.oidc`) com issuer,
+  audience, JWKS e MFA opcional (`acr`/`amr`). `admin.allow_insecure` é rejeitado.
+- `admin.require_approval` exige aprovação de outro principal para mudanças de
+  configuração; versões aceitas ficam versionadas com ator/hash e permitem
+  rollback. Ações administrativas são gravadas em diário encadeado por SHA-256
+  (`admin-audit.jsonl`, `0600`) e expostas em `/api/v1/audit`.
 - O console guarda o token apenas em `sessionStorage` da aba; o servidor nunca o
   devolve em `/api/v1/config` (campo vem vazio e `token_configured` indica se há
   segredo).
@@ -116,7 +121,8 @@ operacional (configuração aplicada errada).
    interna ou ser acessível só por VPN/bastion. Não exponha `:8001` na internet.
 2. **Defina o token pelo ambiente** (`OLHY_ADMIN_TOKEN`), não no arquivo
    versionado. Use pelo menos 32 bytes aleatórios.
-3. **Mantenha `admin.allow_insecure: false`** fora de desenvolvimento.
+3. **Use tokens nomeados ou OIDC com MFA** no plano de controle e habilite
+   `admin.require_approval` para mudanças em quatro olhos.
 4. **Nunca commite** `config/gateway.yaml`, `.data/` ou a chave privada usada
    para descriptografar respostas.
 5. **Configure `trusted_proxies`** apenas com as redes dos balanceadores. Fora

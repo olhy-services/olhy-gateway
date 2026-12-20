@@ -42,11 +42,12 @@ type UI struct {
 
 // Telemetry controls error capture and retention.
 type Telemetry struct {
-	Enabled    *bool  `yaml:"enabled,omitempty" json:"enabled,omitempty"`
-	File       string `yaml:"file,omitempty" json:"file,omitempty"`
-	MaxEntries int    `yaml:"max_entries,omitempty" json:"max_entries,omitempty"`
-	MaxFileMB  int    `yaml:"max_file_mb,omitempty" json:"max_file_mb,omitempty"`
-	Capture4xx bool   `yaml:"capture_4xx,omitempty" json:"capture_4xx,omitempty"`
+	Enabled       *bool  `yaml:"enabled,omitempty" json:"enabled,omitempty"`
+	File          string `yaml:"file,omitempty" json:"file,omitempty"`
+	MaxEntries    int    `yaml:"max_entries,omitempty" json:"max_entries,omitempty"`
+	MaxFileMB     int    `yaml:"max_file_mb,omitempty" json:"max_file_mb,omitempty"`
+	Capture4xx    bool   `yaml:"capture_4xx,omitempty" json:"capture_4xx,omitempty"`
+	RetentionDays int    `yaml:"retention_days,omitempty" json:"retention_days,omitempty"`
 }
 
 // Gateway configures listeners and process-wide behaviour.
@@ -77,15 +78,40 @@ type TLS struct {
 	CertFile   string `yaml:"cert_file" json:"cert_file"`
 	KeyFile    string `yaml:"key_file" json:"key_file"`
 	ClientCA   string `yaml:"client_ca,omitempty" json:"client_ca,omitempty"`
+	ClientCRL  string `yaml:"client_crl,omitempty" json:"client_crl,omitempty"`
 	MinVersion string `yaml:"min_version,omitempty" json:"min_version,omitempty"`
 }
 
 // Admin configures the control plane API.
 type Admin struct {
-	Token         string   `yaml:"token,omitempty" json:"token,omitempty"`
-	AllowInsecure bool     `yaml:"allow_insecure,omitempty" json:"allow_insecure,omitempty"`
-	CORSOrigins   []string `yaml:"cors_origins,omitempty" json:"cors_origins,omitempty"`
-	Disabled      bool     `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+	Token           string       `yaml:"token,omitempty" json:"token,omitempty"`
+	AllowInsecure   bool         `yaml:"allow_insecure,omitempty" json:"allow_insecure,omitempty"`
+	CORSOrigins     []string     `yaml:"cors_origins,omitempty" json:"cors_origins,omitempty"`
+	Disabled        bool         `yaml:"disabled,omitempty" json:"disabled,omitempty"`
+	Tokens          []AdminToken `yaml:"tokens,omitempty" json:"tokens,omitempty"`
+	RequireApproval bool         `yaml:"require_approval,omitempty" json:"require_approval,omitempty"`
+	AuditFile       string       `yaml:"audit_file,omitempty" json:"audit_file,omitempty"`
+	OIDC            *AdminOIDC   `yaml:"oidc,omitempty" json:"oidc,omitempty"`
+}
+
+// AdminToken is a named static control-plane credential with a role.
+type AdminToken struct {
+	Name  string `yaml:"name" json:"name"`
+	Token string `yaml:"token,omitempty" json:"token,omitempty"`
+	Role  string `yaml:"role,omitempty" json:"role,omitempty"`
+}
+
+// AdminOIDC configures bearer JWT authentication against an OIDC provider for
+// the control plane. MFA is enforced by requiring an ACR/AMR claim.
+type AdminOIDC struct {
+	Issuer       string            `yaml:"issuer" json:"issuer"`
+	Audience     string            `yaml:"audience" json:"audience"`
+	JWKSURL      string            `yaml:"jwks_url" json:"jwks_url"`
+	RolesClaim   string            `yaml:"roles_claim,omitempty" json:"roles_claim,omitempty"`
+	SubjectClaim string            `yaml:"subject_claim,omitempty" json:"subject_claim,omitempty"`
+	RequireMFA   bool              `yaml:"require_mfa,omitempty" json:"require_mfa,omitempty"`
+	MFAACRValues []string          `yaml:"mfa_acr_values,omitempty" json:"mfa_acr_values,omitempty"`
+	Roles        map[string]string `yaml:"roles,omitempty" json:"roles,omitempty"`
 }
 
 // Redis configures the optional shared Redis used by rate limiting and caching.
@@ -224,7 +250,7 @@ func Default() *Config {
 		Version: "1",
 		Gateway: Gateway{
 			ProxyListen:       ":8080",
-			AdminListen:       ":8001",
+			AdminListen:       "127.0.0.1:8001",
 			ReadHeaderTimeout: Duration(10 * time.Second),
 			ReadTimeout:       Duration(60 * time.Second),
 			WriteTimeout:      Duration(60 * time.Second),
@@ -250,7 +276,7 @@ func (c *Config) ApplyDefaults() {
 		g.ProxyListen = ":8080"
 	}
 	if g.AdminListen == "" {
-		g.AdminListen = ":8001"
+		g.AdminListen = "127.0.0.1:8001"
 	}
 	if g.ReadHeaderTimeout == 0 {
 		g.ReadHeaderTimeout = Duration(10 * time.Second)
@@ -399,9 +425,10 @@ func (c *Config) Clone() (*Config, error) {
 }
 
 // ApplyEnv overrides secrets and endpoints from the environment. It is called
-// once at process start, never on admin config writes.
+// once at process start, never on admin config writes. *_FILE variables follow
+// the container secret convention and take precedence over plain variables.
 func (c *Config) ApplyEnv() {
-	if v := os.Getenv("OLHY_ADMIN_TOKEN"); v != "" {
+	if v := envSecret("OLHY_ADMIN_TOKEN", "OLHY_ADMIN_TOKEN_FILE"); v != "" {
 		c.Admin.Token = v
 	}
 	if v := os.Getenv("OLHY_PROXY_LISTEN"); v != "" {
@@ -410,12 +437,36 @@ func (c *Config) ApplyEnv() {
 	if v := os.Getenv("OLHY_ADMIN_LISTEN"); v != "" {
 		c.Gateway.AdminListen = v
 	}
+	if v := envSecret("OLHY_REDIS_PASSWORD", "OLHY_REDIS_PASSWORD_FILE"); v != "" {
+		if c.Redis == nil {
+			c.Redis = &Redis{}
+		}
+		c.Redis.Password = v
+	}
 	if v := os.Getenv("OLHY_REDIS_URL"); v != "" {
 		if c.Redis == nil {
 			c.Redis = &Redis{}
 		}
 		c.Redis.URL = v
 	}
+	if v := os.Getenv("OLHY_ADMIN_AUDIT_FILE"); v != "" {
+		c.Admin.AuditFile = v
+	}
+}
+
+// envSecret resolves a secret from a *_FILE path (preferred for secret mounts)
+// or the plain environment variable.
+func envSecret(plain, fileVar string) string {
+	if path := strings.TrimSpace(os.Getenv(fileVar)); path != "" {
+		// #nosec G304,G703 -- secret mount path is controlled by the operator.
+		if raw, err := os.ReadFile(path); err == nil {
+			if v := strings.TrimSpace(string(raw)); v != "" {
+				return v
+			}
+		}
+		return ""
+	}
+	return os.Getenv(plain)
 }
 
 // ServiceByName returns a pointer to a service or nil.
@@ -500,8 +551,52 @@ func (c *Config) Validate() error {
 	var issues []string
 	add := func(format string, args ...any) { issues = append(issues, fmt.Sprintf(format, args...)) }
 
-	if !c.Admin.Disabled && c.Admin.Token == "" {
-		add("admin.token is required (set OLHY_ADMIN_TOKEN) when admin is enabled")
+	if c.Admin.AllowInsecure && !c.Admin.Disabled {
+		add("admin.allow_insecure is not supported (fail-closed): configure admin.token, admin.tokens or admin.oidc")
+	}
+	adminAuthConfigured := c.Admin.Token != "" || len(c.Admin.Tokens) > 0 || c.Admin.OIDC != nil
+	if !c.Admin.Disabled && !adminAuthConfigured {
+		add("admin.token is required (set OLHY_ADMIN_TOKEN) when admin is enabled, unless admin.tokens or admin.oidc is configured")
+	}
+	tokenNames := map[string]bool{}
+	if c.Admin.Token != "" {
+		tokenNames["default"] = true
+	}
+	for _, t := range c.Admin.Tokens {
+		name := strings.TrimSpace(t.Name)
+		if name == "" {
+			add("admin.tokens: name is required")
+		} else if tokenNames[name] {
+			add("admin.tokens: duplicate name %q", name)
+		}
+		tokenNames[name] = true
+		if strings.TrimSpace(t.Token) == "" {
+			add("admin token %q: secret is required", name)
+		}
+		switch t.Role {
+		case "viewer", "operator", "admin":
+		default:
+			add("admin token %q: role must be viewer, operator or admin", name)
+		}
+	}
+	if c.Admin.OIDC != nil {
+		o := c.Admin.OIDC
+		if o.Issuer == "" || o.Audience == "" || o.JWKSURL == "" {
+			add("admin.oidc: issuer, audience and jwks_url are required")
+		}
+		if len(o.Roles) == 0 {
+			add("admin.oidc.roles: at least one role mapping is required")
+		}
+		for claim, role := range o.Roles {
+			switch role {
+			case "viewer", "operator", "admin":
+			default:
+				add("admin.oidc.roles[%q]: role must be viewer, operator or admin", claim)
+			}
+		}
+	}
+	if c.Telemetry.RetentionDays < 0 {
+		add("telemetry.retention_days cannot be negative")
 	}
 	validateListen := func(field, addr string) {
 		if addr == "" {
@@ -527,6 +622,9 @@ func (c *Config) Validate() error {
 		}
 		if t.CertFile == "" || t.KeyFile == "" {
 			add("tls.cert_file and tls.key_file are required")
+		}
+		if t.ClientCRL != "" && t.ClientCA == "" {
+			add("tls.client_crl requires tls.client_ca")
 		}
 	}
 	if c.Redis != nil && c.Redis.URL != "" {

@@ -1,7 +1,8 @@
 # Olhy Gateway — configuração de exemplo.
 #
 # Copie para config/gateway.yaml e ajuste. Em produção defina o token pelo
-# ambiente (OLHY_ADMIN_TOKEN) e mantenha allow_insecure desligado.
+# ambiente (OLHY_ADMIN_TOKEN/OLHY_ADMIN_TOKEN_FILE) ou configure admin.tokens
+# (papéis viewer/operator/admin) ou admin.oidc com MFA. O painel é fail-closed.
 version: "1"
 
 gateway:
@@ -25,11 +26,38 @@ gateway:
   # conexões externas chegam pelo IP da bridge (ex.: 172.x) e passariam a ser
   # tratadas como proxy confiável.
   trusted_proxies: []
+  # Em TLS de cliente (mTLS), aponte client_crl para a CRL PEM/DER do CA:
+  # proxy_tls:
+  #   cert_file: /run/secrets/proxy.crt
+  #   key_file: /run/secrets/proxy.key
+  #   client_ca: /run/secrets/client-ca.crt
+  #   client_crl: /run/secrets/client-ca.crl
+  #   min_version: "1.3"
 
 admin:
   # Defina via ambiente OLHY_ADMIN_TOKEN (obrigatório quando admin está ativo).
-  allow_insecure: false
+  # Para segregação de funções, use admin.tokens com papéis viewer/operator/admin
+  # e require_approval para regra dos quatro olhos. Para SSO/MFA, use admin.oidc.
+  audit_file: .data/admin-audit.jsonl
+  require_approval: false
   cors_origins: []
+  # tokens:
+  #   - name: alice
+  #     role: operator
+  #     token: "${OLHY_ALICE_TOKEN}"
+  #   - name: bob
+  #     role: admin
+  #     token: "${OLHY_BOB_TOKEN}"
+  # oidc:
+  #   issuer: https://idp.exemplo.com
+  #   audience: olhy-admin
+  #   jwks_url: https://idp.exemplo.com/.well-known/jwks.json
+  #   roles_claim: roles
+  #   require_mfa: true
+  #   roles:
+  #     gateway-admins: admin
+  #     gateway-operators: operator
+  #     gateway-viewers: viewer
 
 ui:
   title: Olhy Gateway
@@ -42,6 +70,7 @@ telemetry:
   max_entries: 1000
   max_file_mb: 16
   capture_4xx: true
+  retention_days: 30
 
 # Redis é opcional. Habilite quando houver mais de uma réplica para rate limit
 # e cache compartilhados.

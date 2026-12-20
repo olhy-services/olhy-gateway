@@ -169,8 +169,9 @@ gateway:
   access_log: true
 
 admin:
-  # set via OLHY_ADMIN_TOKEN in production
-  allow_insecure: false
+  # set via OLHY_ADMIN_TOKEN / OLHY_ADMIN_TOKEN_FILE in production
+  audit_file: .data/admin-audit.jsonl
+  require_approval: false
 
 telemetry:
   enabled: true
@@ -178,6 +179,7 @@ telemetry:
   max_entries: 1000
   max_file_mb: 16
   capture_4xx: true
+  retention_days: 30
 
 upstreams:
   - name: orders
@@ -228,9 +230,13 @@ routes:
 | `OLHY_LOG_LEVEL` | `debug`, `info`, `warn`, `error` |
 | `OLHY_LOG_FORMAT` | `json` (default) or `text` |
 
-The token is mandatory, except when `admin.allow_insecure: true` is used in
-development. **When a token is set it is always required** — `allow_insecure`
-does not open the console.
+The control plane is fail-closed and requires `admin.token`,
+`admin.tokens` (roles `viewer`/`operator`/`admin`) or `admin.oidc`
+(JWT with issuer/audience/JWKS and optional MFA). `admin.allow_insecure` is
+rejected. Use `admin.require_approval: true` for two-person configuration
+changes; revisions are versioned with actor/hash and can be rolled back.
+Administrative actions are recorded in a hash-chained audit journal
+(`/api/v1/audit`). See `THREAT-MODEL.md` for residual risks.
 
 ### Public and private routes
 

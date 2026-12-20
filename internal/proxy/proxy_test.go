@@ -277,25 +277,34 @@ func TestHMACAuth(t *testing.T) {
 	})
 
 	body := `{"amount":10}`
+	nonceSeq := 0
 	sign := func(sigSecret, signature string) map[string]string {
+		nonceSeq++
 		ts := strconv.FormatInt(time.Now().Unix(), 10)
+		nonce := "nonce-" + strconv.Itoa(nonceSeq)
 		sum := sha256.Sum256([]byte(body))
-		canonical := strings.Join([]string{http.MethodPost, "/internal", "", ts, hex.EncodeToString(sum[:])}, "\n")
+		canonical := strings.Join([]string{http.MethodPost, "/internal", "", ts, nonce, hex.EncodeToString(sum[:])}, "\n")
 		mac := hmac.New(sha256.New, []byte(sigSecret))
 		_, _ = mac.Write([]byte(canonical))
 		return map[string]string{
 			"X-Gateway-Key-Id":    keyID,
 			"X-Gateway-Timestamp": ts,
+			"X-Gateway-Nonce":     nonce,
 			"X-Gateway-Signature": signature + hex.EncodeToString(mac.Sum(nil)),
 		}
 	}
 
-	rec := h.do(t, http.MethodPost, "/internal", sign(secret, "sha256="), body)
+	validHeaders := sign(secret, "sha256=")
+	rec := h.do(t, http.MethodPost, "/internal", validHeaders, body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("valid signature status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if got := rec.Header().Get("X-Consumer-Username"); got != "billing" {
 		t.Fatalf("valid signature X-Consumer-Username = %q, want billing", got)
+	}
+	replay := h.do(t, http.MethodPost, "/internal", validHeaders, body)
+	if replay.Code != http.StatusUnauthorized {
+		t.Fatalf("replayed signature status = %d, want 401", replay.Code)
 	}
 	rec = h.do(t, http.MethodPost, "/internal", sign("wrong", "sha256="), body)
 	if rec.Code != http.StatusUnauthorized {
@@ -325,13 +334,15 @@ func TestHMACAuthInvalidDoesNotRunConsumerChain(t *testing.T) {
 	})
 	body := `{"amount":10}`
 	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	nonce := "bad-nonce"
 	sum := sha256.Sum256([]byte(body))
-	canonical := strings.Join([]string{http.MethodPost, "/internal", "", ts, hex.EncodeToString(sum[:])}, "\n")
+	canonical := strings.Join([]string{http.MethodPost, "/internal", "", ts, nonce, hex.EncodeToString(sum[:])}, "\n")
 	mac := hmac.New(sha256.New, []byte("wrong-secret"))
 	_, _ = mac.Write([]byte(canonical))
 	headers := map[string]string{
 		"X-Gateway-Key-Id":    keyID,
 		"X-Gateway-Timestamp": ts,
+		"X-Gateway-Nonce":     nonce,
 		"X-Gateway-Signature": "sha256=" + hex.EncodeToString(mac.Sum(nil)),
 	}
 	rec := h.do(t, http.MethodPost, "/internal", headers, body)
@@ -372,6 +383,30 @@ func TestRequestIDPropagation(t *testing.T) {
 	hdr := h.lastHdr.Load().(http.Header)
 	if got := hdr.Get("X-Request-Id"); got != "incoming-id" {
 		t.Fatalf("upstream X-Request-Id = %q", got)
+	}
+}
+
+func TestTraceparentPropagation(t *testing.T) {
+	h := newHarness(t, func(cfg *config.Config, _ string) {
+		cfg.Routes = []config.Route{route("public", "test", []string{"/public"}, "public")}
+	})
+	traceID := "4bf92f3577b34da6a3ce929d0e0e4736"
+	rec := h.do(t, http.MethodGet, "/public", map[string]string{
+		"Traceparent": "00-" + traceID + "-00f067aa0ba902b7-01",
+	}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if got := rec.Header().Get("X-Trace-Id"); got != traceID {
+		t.Fatalf("X-Trace-Id = %q, want %q", got, traceID)
+	}
+	hdr := h.lastHdr.Load().(http.Header)
+	tp := hdr.Get("Traceparent")
+	if !strings.HasPrefix(tp, "00-"+traceID+"-") || !strings.HasSuffix(tp, "-01") {
+		t.Fatalf("upstream Traceparent = %q", tp)
+	}
+	if strings.Contains(tp, "-00f067aa0ba902b7-") {
+		t.Fatalf("parent span id was not replaced: %q", tp)
 	}
 }
 

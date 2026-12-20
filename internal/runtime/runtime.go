@@ -73,11 +73,12 @@ type Snapshot struct {
 
 // Manager owns the current snapshot.
 type Manager struct {
-	mu      sync.Mutex
-	current atomic.Pointer[Snapshot]
-	metrics *metrics.Metrics
-	logger  *slog.Logger
-	builds  atomic.Uint64
+	mu          sync.Mutex
+	current     atomic.Pointer[Snapshot]
+	metrics     *metrics.Metrics
+	logger      *slog.Logger
+	builds      atomic.Uint64
+	revocations *plugin.RevocationStore
 }
 
 // NewManager creates a runtime manager.
@@ -85,8 +86,11 @@ func NewManager(m *metrics.Metrics, log *slog.Logger) *Manager {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Manager{metrics: m, logger: log}
+	return &Manager{metrics: m, logger: log, revocations: plugin.NewRevocationStore(100000)}
 }
+
+// Revocations returns the process-wide JWT revocation store.
+func (m *Manager) Revocations() *plugin.RevocationStore { return m.revocations }
 
 // Acquire returns the current snapshot with a reference held. The caller must
 // call Release when done.
@@ -211,6 +215,7 @@ func (m *Manager) build(cfg *config.Config) (*Snapshot, error) {
 		Consumers:      consumers,
 		Config:         cfg,
 		TrustedProxies: trusted,
+		Revocations:    m.revocations,
 	}
 
 	for i := range cfg.Upstreams {
@@ -388,7 +393,8 @@ func buildService(svc *config.Service, cfg *config.Config, upstreams map[string]
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: time.Second,
 		ResponseHeaderTimeout: svc.ReadTimeout.D(),
-		TLSClientConfig:       &tls.Config{InsecureSkipVerify: insecure, MinVersion: tls.VersionTLS12},
+		// #nosec G402 -- operator-controlled tls_verify/insecure_upstreams setting.
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: insecure, MinVersion: tls.VersionTLS12},
 	}
 	compiled.Secure = svc.Protocol == "https" || strings.HasPrefix(svc.URL, "https://")
 

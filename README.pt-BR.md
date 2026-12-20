@@ -150,8 +150,9 @@ gateway:
   access_log: true
 
 admin:
-  # defina por OLHY_ADMIN_TOKEN em produção
-  allow_insecure: false
+  # defina por OLHY_ADMIN_TOKEN / OLHY_ADMIN_TOKEN_FILE em produção
+  audit_file: .data/admin-audit.jsonl
+  require_approval: false
 
 telemetry:
   enabled: true
@@ -159,6 +160,7 @@ telemetry:
   max_entries: 1000
   max_file_mb: 16
   capture_4xx: true
+  retention_days: 30
 
 upstreams:
   - name: orders
@@ -209,7 +211,7 @@ routes:
 | `OLHY_LOG_LEVEL` | `debug`, `info`, `warn`, `error` |
 | `OLHY_LOG_FORMAT` | `json` (padrão) ou `text` |
 
-O token é obrigatório, exceto quando `admin.allow_insecure: true` é usado em desenvolvimento. **Com token definido, ele é sempre exigido** — `allow_insecure` não abre o painel.
+O plano de controle é fail-closed e exige `admin.token`, `admin.tokens` (papéis `viewer`/`operator`/`admin`) ou `admin.oidc` (JWT com issuer/audience/JWKS e MFA opcional). `admin.allow_insecure` é rejeitado. Use `admin.require_approval: true` para mudanças em quatro olhos; as versões ficam versionadas com ator/hash e aceitam rollback. Ações administrativas vão para um diário encadeado (`/api/v1/audit`). Veja `THREAT-MODEL.md` para riscos residuais.
 
 ### Rotas públicas e privadas
 

@@ -36,6 +36,8 @@ type Entry struct {
 	Consumer   string            `json:"consumer,omitempty"`
 	ClientIP   string            `json:"client_ip,omitempty"`
 	RequestID  string            `json:"request_id,omitempty"`
+	TraceID    string            `json:"trace_id,omitempty"`
+	SpanID     string            `json:"span_id,omitempty"`
 	UserAgent  string            `json:"user_agent,omitempty"`
 	Message    string            `json:"message,omitempty"`
 	Error      string            `json:"error,omitempty"`
@@ -58,15 +60,17 @@ type Filter struct {
 
 // Store is the process wide failure store.
 type Store struct {
-	mu      sync.RWMutex
-	entries []Entry
-	max     int
-	cfg     config.Telemetry
-	file    *os.File
-	path    string
-	size    int64
-	maxSize int64
-	log     *slog.Logger
+	mu        sync.RWMutex
+	entries   []Entry
+	max       int
+	cfg       config.Telemetry
+	file      *os.File
+	path      string
+	size      int64
+	maxSize   int64
+	retention time.Duration
+	lastPrune time.Time
+	log       *slog.Logger
 }
 
 // New creates a store. It loads the existing file when present.
@@ -94,6 +98,11 @@ func (s *Store) Configure(cfg config.Telemetry) error {
 	s.cfg = cfg
 	s.max = cfg.MaxEntries
 	s.maxSize = int64(cfg.MaxFileMB) << 20
+	if cfg.RetentionDays > 0 {
+		s.retention = time.Duration(cfg.RetentionDays) * 24 * time.Hour
+	} else {
+		s.retention = 0
+	}
 
 	if s.file != nil {
 		_ = s.file.Close()
@@ -113,7 +122,7 @@ func (s *Store) Configure(cfg config.Telemetry) error {
 		s.log.Warn("telemetry: could not read previous file", "error", err)
 	}
 	if len(entries) > 0 {
-		s.entries = entries
+		s.entries = s.applyRetention(entries)
 	}
 	f, err := os.OpenFile(cfg.File, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
@@ -167,7 +176,27 @@ func (s *Store) Capture(e Entry) {
 	if len(s.entries) > s.max {
 		s.entries = s.entries[:s.max]
 	}
+	if s.retention > 0 && time.Since(s.lastPrune) > time.Minute {
+		s.lastPrune = time.Now()
+		s.entries = s.applyRetention(s.entries)
+	}
 	s.writeLocked(e)
+}
+
+// applyRetention drops entries older than the configured retention window.
+// s.entries is ordered newest first.
+func (s *Store) applyRetention(entries []Entry) []Entry {
+	if s.retention <= 0 {
+		return entries
+	}
+	cutoff := time.Now().Add(-s.retention)
+	kept := entries[:0]
+	for _, e := range entries {
+		if !e.Time.Before(cutoff) {
+			kept = append(kept, e)
+		}
+	}
+	return kept
 }
 
 // List returns a filtered snapshot ordered newest first.
@@ -326,6 +355,7 @@ func (s *Store) rotateLocked() {
 }
 
 func readEntries(path string, max int) ([]Entry, error) {
+	// #nosec G304 -- telemetry file path is an operator configuration value.
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err

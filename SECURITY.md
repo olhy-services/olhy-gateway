@@ -47,14 +47,21 @@ operational error (wrong configuration applied).
 
 ### Control plane
 
-- Every `/api/v1/*` route and `/metrics` requires
-  `Authorization: Bearer <token>` (except `/health`, `/ready` and
-  `/api/v1/public/ui`).
-- The token is compared in constant time (`crypto/subtle`); failed attempts are
-  rate limited per IP to slow down brute force.
-- With no token configured, the console only starts with
-  `admin.allow_insecure: true`. When a token is set it is always required —
-  `allow_insecure` does not open the console.
+- Every `/api/v1/*` route and `/metrics` requires a credential
+  (`Authorization: Bearer` or `X-Admin-Token`; `/health`, `/ready` and
+  `/api/v1/public/ui` are public).
+- Credentials are fail-closed: legacy `admin.token`, named `admin.tokens` with
+  roles `viewer`/`operator`/`admin`, or OIDC JWT (`admin.oidc`) with
+  issuer/audience/JWKS validation and optional MFA (`acr`/`amr`).
+  `admin.allow_insecure` is rejected.
+- Tokens are compared in constant time (`crypto/subtle`); failed attempts are
+  rate limited per IP and counted in Prometheus.
+- `admin.require_approval` implements two-person approval for configuration
+  changes; accepted revisions are versioned with actor/hash and support
+  rollback. Administrative actions are recorded in a SHA-256 hash-chained
+  journal (`admin-audit.jsonl`, `0600`) exposed at `/api/v1/audit`.
+- Secret-to-file mounts (`OLHY_ADMIN_TOKEN_FILE`, `OLHY_REDIS_PASSWORD_FILE`)
+  are supported and fail closed if unreadable.
 - The console keeps the token only in the tab's `sessionStorage`; the server
   never returns it in `/api/v1/config` (the field comes back empty and
   `token_configured` reports whether a secret exists).
@@ -75,20 +82,26 @@ operational error (wrong configuration applied).
 - `visibility: private` routes require an authentication plugin on the route
   itself, on the service or globally. Configuration without authentication is
   rejected before going live.
-- Authentication plugins: `key-auth`, `basic-auth`, `jwt` (HS/RS/ES and JWKS),
-  `hmac-auth` (inbound verification and outbound signing) and `mtls-auth`.
+- Authentication plugins: `key-auth`, `basic-auth`, `jwt` (HS/RS/ES and JWKS,
+  optional `jti` revocation), `hmac-auth` (inbound verification/outbound
+  signing with nonce anti-replay) and `mtls-auth`.
 - `hide_credentials` removes the credential before forwarding to the upstream.
-- `hmac-auth` enforces a time window (`clock_skew`), signs the body when
-  configured and uses constant-time comparison.
-- `ip-acl` allows/denies by CIDR.
-- Rate limit by IP, header or consumer, local or via Redis; concurrency limit and
-  circuit breaker per route.
-- `response-redact` masks, removes or hashes response JSON fields.
-- `response-encryption` delivers the body encrypted (RSA-OAEP + AES-256-GCM) so
-  only the client holding the private key can read it.
-- `response-signature` lets the client verify response integrity.
-- Optional TLS on listeners with a configurable `min_version` and client mTLS via
-  `client_ca`; upstream TLS verification configurable per service.
+  Consumer identity headers are stripped from the incoming request, and trusted
+  forwarded headers are only derived from `trusted_proxies`.
+- `hmac-auth` enforces a time window (`clock_skew`), a nonce (`require_nonce`,
+  default true), signs the body when configured and uses constant-time
+  comparison.
+- Traffic controls: `ip-acl`, `waf` (regex rules on path/query/header/UA),
+  `request-validation` (JSON Schema subset), `idempotency` (replay with
+  `Idempotency-Key`), `rate-limit` (local or atomic Redis EVAL), `concurrency-limit`
+  and `circuit-breaker`.
+- `response-redact` masks/removes/hashes JSON fields; `response-encryption`
+  delivers RSA-OAEP-256 + AES-256-GCM; `response-signature` lets clients verify
+  integrity.
+- Optional TLS on listeners with configurable `min_version`, client mTLS via
+  `client_ca` and revocation checking via `client_crl` (fail-closed for revoked
+  certificates or expired CRL). Upstream TLS verification is configurable per
+  service.
 
 ### Secrets and files
 
@@ -120,7 +133,8 @@ operational error (wrong configuration applied).
    `:8001` to the internet.
 2. **Set the token through the environment** (`OLHY_ADMIN_TOKEN`), not in a
    versioned file. Use at least 32 random bytes.
-3. **Keep `admin.allow_insecure: false`** outside development.
+3. **Use named tokens or OIDC with MFA** for the control plane and enable
+   `admin.require_approval` for two-person configuration changes.
 4. **Never commit** `config/gateway.yaml`, `.data/` or the private key used to
    decrypt responses.
 5. **Configure `trusted_proxies`** only with your load balancer networks. Outside

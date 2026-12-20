@@ -81,7 +81,7 @@ func (p *rateLimit) OnRequest(ctx *plugin.Context) error {
 		rkey := p.redisPrefix + ":rl:" + p.namespace + ":" + plugin.Hash(key)
 		reqCtx, cancel := context.WithTimeout(ctx.R.Context(), 2*time.Second)
 		defer cancel()
-		n, err := p.redis.Incr(reqCtx, rkey)
+		n, err := p.redis.IncrWindow(reqCtx, rkey, p.window)
 		if err != nil {
 			p.logWarn("redis increment failed", err)
 			if p.failOpen {
@@ -89,9 +89,6 @@ func (p *rateLimit) OnRequest(ctx *plugin.Context) error {
 			}
 			ctx.AbortJSON(http.StatusServiceUnavailable, map[string]string{"message": "rate limit backend unavailable"})
 			return nil
-		}
-		if n == 1 {
-			_, _ = p.redis.Expire(reqCtx, rkey, p.window)
 		}
 		allowed = n <= int64(p.limit)
 		remaining = p.limit - int(n)

@@ -19,8 +19,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/olhy-services/olhy-gateway/internal/audit"
 	"github.com/olhy-services/olhy-gateway/internal/config"
 	"github.com/olhy-services/olhy-gateway/internal/control"
+	"github.com/olhy-services/olhy-gateway/internal/jwt"
 	"github.com/olhy-services/olhy-gateway/internal/metrics"
 	"github.com/olhy-services/olhy-gateway/internal/runtime"
 	"github.com/olhy-services/olhy-gateway/internal/telemetry"
@@ -41,6 +43,17 @@ type Server struct {
 
 	limiter *authLimiter
 	assets  http.Handler
+
+	// Audit is the control-plane hash-chained journal. main() points it at a
+	// persistent file; tests and embedded use get an in-memory journal.
+	Audit *audit.Store
+
+	oidcMu    sync.Mutex
+	oidcCache map[string]*jwt.Verifier
+
+	changeMu  sync.Mutex
+	changes   map[string]*pendingChange
+	changeSeq uint64
 }
 
 // New creates the admin server.
@@ -53,6 +66,7 @@ func New(c *control.Controller, rm *runtime.Manager, tel *telemetry.Store, m *me
 	if err == nil {
 		assets = http.FileServer(http.FS(sub))
 	}
+	journal, _ := audit.Open("")
 	return &Server{
 		Control:   c,
 		Runtime:   rm,
@@ -62,6 +76,8 @@ func New(c *control.Controller, rm *runtime.Manager, tel *telemetry.Store, m *me
 		Version:   version.String(),
 		limiter:   newAuthLimiter(30, time.Minute),
 		assets:    assets,
+		Audit:     journal,
+		changes:   map[string]*pendingChange{},
 	}
 }
 
@@ -79,25 +95,36 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) apiMux() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/overview", s.handleOverview)
-	mux.HandleFunc("GET /api/v1/status", s.handleStatus)
-	mux.HandleFunc("GET /api/v1/config", s.handleGetConfig)
-	mux.HandleFunc("PUT /api/v1/config", s.handlePutConfig)
-	mux.HandleFunc("POST /api/v1/config", s.handlePutConfig)
-	mux.HandleFunc("POST /api/v1/config/validate", s.handleValidateConfig)
-	mux.HandleFunc("POST /api/v1/config/reload", s.handleReload)
-	mux.HandleFunc("GET /api/v1/config/export", s.handleExportConfig)
-	mux.HandleFunc("GET /api/v1/routes", s.handleRoutes)
-	mux.HandleFunc("GET /api/v1/services", s.handleServices)
-	mux.HandleFunc("GET /api/v1/upstreams", s.handleUpstreams)
-	mux.HandleFunc("GET /api/v1/consumers", s.handleConsumers)
-	mux.HandleFunc("GET /api/v1/plugins", s.handlePlugins)
-	mux.HandleFunc("GET /api/v1/telemetry/errors", s.handleTelemetryList)
-	mux.HandleFunc("GET /api/v1/telemetry/errors/{id}", s.handleTelemetryGet)
-	mux.HandleFunc("DELETE /api/v1/telemetry/errors", s.handleTelemetryClear)
-	mux.HandleFunc("GET /api/v1/telemetry/summary", s.handleTelemetrySummary)
-	mux.HandleFunc("POST /api/v1/ui", s.handleSetUI)
-	mux.HandleFunc("POST /api/v1/admin/token/rotate", s.handleRotateToken)
+	mux.HandleFunc("GET /api/v1/overview", s.requireRole(RoleViewer, s.handleOverview))
+	mux.HandleFunc("GET /api/v1/status", s.requireRole(RoleViewer, s.handleStatus))
+	mux.HandleFunc("GET /api/v1/config", s.requireRole(RoleViewer, s.handleGetConfig))
+	mux.HandleFunc("PUT /api/v1/config", s.requireRole(RoleOperator, s.handlePutConfig))
+	mux.HandleFunc("POST /api/v1/config", s.requireRole(RoleOperator, s.handlePutConfig))
+	mux.HandleFunc("POST /api/v1/config/validate", s.requireRole(RoleOperator, s.handleValidateConfig))
+	mux.HandleFunc("POST /api/v1/config/reload", s.requireRole(RoleOperator, s.handleReload))
+	mux.HandleFunc("GET /api/v1/config/export", s.requireRole(RoleViewer, s.handleExportConfig))
+	mux.HandleFunc("GET /api/v1/config/history", s.requireRole(RoleViewer, s.handleConfigHistory))
+	mux.HandleFunc("GET /api/v1/config/history/{id}", s.requireRole(RoleOperator, s.handleConfigVersion))
+	mux.HandleFunc("POST /api/v1/config/rollback/{id}", s.requireRole(RoleAdmin, s.handleRollback))
+	mux.HandleFunc("GET /api/v1/config/changes", s.requireRole(RoleViewer, s.handleListChanges))
+	mux.HandleFunc("POST /api/v1/config/changes/{id}/approve", s.requireRole(RoleOperator, s.handleApproveChange))
+	mux.HandleFunc("POST /api/v1/config/changes/{id}/reject", s.requireRole(RoleOperator, s.handleRejectChange))
+	mux.HandleFunc("GET /api/v1/routes", s.requireRole(RoleViewer, s.handleRoutes))
+	mux.HandleFunc("GET /api/v1/services", s.requireRole(RoleViewer, s.handleServices))
+	mux.HandleFunc("GET /api/v1/upstreams", s.requireRole(RoleViewer, s.handleUpstreams))
+	mux.HandleFunc("GET /api/v1/consumers", s.requireRole(RoleViewer, s.handleConsumers))
+	mux.HandleFunc("GET /api/v1/plugins", s.requireRole(RoleViewer, s.handlePlugins))
+	mux.HandleFunc("GET /api/v1/telemetry/errors", s.requireRole(RoleViewer, s.handleTelemetryList))
+	mux.HandleFunc("GET /api/v1/telemetry/errors/{id}", s.requireRole(RoleViewer, s.handleTelemetryGet))
+	mux.HandleFunc("DELETE /api/v1/telemetry/errors", s.requireRole(RoleOperator, s.handleTelemetryClear))
+	mux.HandleFunc("GET /api/v1/telemetry/summary", s.requireRole(RoleViewer, s.handleTelemetrySummary))
+	mux.HandleFunc("POST /api/v1/ui", s.requireRole(RoleOperator, s.handleSetUI))
+	mux.HandleFunc("POST /api/v1/admin/token/rotate", s.requireRole(RoleAdmin, s.handleRotateToken))
+	mux.HandleFunc("POST /api/v1/admin/tokens/{name}/rotate", s.requireRole(RoleAdmin, s.handleRotateNamedToken))
+	mux.HandleFunc("GET /api/v1/security/jwt/revocations", s.requireRole(RoleViewer, s.handleRevocationList))
+	mux.HandleFunc("POST /api/v1/security/jwt/revocations", s.requireRole(RoleOperator, s.handleRevokeJTI))
+	mux.HandleFunc("DELETE /api/v1/security/jwt/revocations/{jti}", s.requireRole(RoleOperator, s.handleUnrevokeJTI))
+	mux.HandleFunc("GET /api/v1/audit", s.requireRole(RoleAdmin, s.handleAudit))
 	return mux
 }
 
@@ -215,17 +242,23 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		if !s.limiter.allow(ip) {
 			w.Header().Set("Retry-After", "60")
 			writeError(w, http.StatusTooManyRequests, "too many failed authentication attempts")
+			if s.Metrics != nil {
+				s.Metrics.AdminAuthFailures.Inc()
+			}
 			return
 		}
-		token := requestToken(r)
-		if token == "" || !s.validToken(token) {
+		p, ok := s.authenticate(r)
+		if !ok {
 			s.limiter.fail(ip)
+			if s.Metrics != nil {
+				s.Metrics.AdminAuthFailures.Inc()
+			}
 			w.Header().Set("WWW-Authenticate", `Bearer realm="olhy-gateway-admin"`)
-			writeError(w, http.StatusUnauthorized, "invalid or missing admin token")
+			writeError(w, http.StatusUnauthorized, "invalid or missing admin credential")
 			return
 		}
 		s.limiter.success(ip)
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, withPrincipal(r, p))
 	})
 }
 

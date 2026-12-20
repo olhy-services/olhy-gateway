@@ -1,0 +1,81 @@
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies-and-sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./...
+
+      - name: gosec
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          "$(go env GOPATH)/bin/gosec" -quiet ./...
+
+  fuzz:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pkg: ./internal/router
+            fuzz: FuzzMatchPath
+          - pkg: ./internal/config
+            fuzz: FuzzParse
+          - pkg: ./internal/jwt
+            fuzz: FuzzParse
+          - pkg: ./internal/telemetry
+            fuzz: FuzzRedactQuery
+          - pkg: ./internal/telemetry
+            fuzz: FuzzIsSecretHeader
+          - pkg: ./internal/plugins
+            fuzz: FuzzTraceparent
+          - pkg: ./internal/plugins
+            fuzz: FuzzValidRequestID
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: fuzz ${{ matrix.fuzz }}
+        run: go test ${{ matrix.pkg }} -run=^$ -fuzz=^${{ matrix.fuzz }}$ -fuzztime=8s
+
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cdx.json
+          retention-days: 30

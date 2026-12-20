@@ -21,8 +21,27 @@ gateway:
   trusted_proxies: []
 
 admin:
-  allow_insecure: false
+  # O token vem de OLHY_ADMIN_TOKEN (ou OLHY_ADMIN_TOKEN_FILE via secret mount).
+  audit_file: /data/admin-audit.jsonl
+  require_approval: false
   cors_origins: []
+  # Tokens nomeados com papéis (viewer, operator, admin) e aprovação em
+  # quatro olhos:
+  # tokens:
+  #   - name: deploy-bot
+  #     role: operator
+  #     token: "${OLHY_DEPLOY_TOKEN}"
+  # Provedor OIDC corporativo com MFA obrigatório:
+  # oidc:
+  #   issuer: https://idp.exemplo.com
+  #   audience: olhy-admin
+  #   jwks_url: https://idp.exemplo.com/.well-known/jwks.json
+  #   roles_claim: roles
+  #   require_mfa: true
+  #   roles:
+  #     gateway-admins: admin
+  #     gateway-operators: operator
+  #     gateway-viewers: viewer
 
 ui:
   title: Olhy Gateway
@@ -35,6 +54,7 @@ telemetry:
   max_entries: 1000
   max_file_mb: 16
   capture_4xx: true
+  retention_days: 30
 
 plugins:
   - name: cors

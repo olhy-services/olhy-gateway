@@ -423,6 +423,9 @@ func (p *Proxy) applyResponseHeaders(snap *rt.Snapshot, ctx *plugin.Context, rec
 	if ctx.ID != "" && snap.Config.Gateway.RequestIDHeader != "" {
 		ctx.Resp.Header.Set(snap.Config.Gateway.RequestIDHeader, ctx.ID)
 	}
+	if ctx.TraceID != "" {
+		ctx.Resp.Header.Set("X-Trace-Id", ctx.TraceID)
+	}
 }
 
 func (p *Proxy) pluginFailure(snap *rt.Snapshot, ctx *plugin.Context, rec *recorder, err error, start time.Time) {
@@ -504,6 +507,9 @@ func (p *Proxy) observe(snap *rt.Snapshot, ctx *plugin.Context, rec *recorder, r
 		}
 		p.Metrics.Requests.With(routeName, serviceName, ctx.R.Method, strconv.Itoa(status)).Inc()
 		p.Metrics.Duration.With(routeName, serviceName).Observe(duration.Seconds())
+		if rec.bytes > 0 {
+			p.Metrics.ResponseBytes.With(routeName, serviceName).Add(uint64(rec.bytes))
+		}
 	}
 
 	if snap != nil && snap.Config.Gateway.AccessLog != nil && !*snap.Config.Gateway.AccessLog {
@@ -520,6 +526,8 @@ func (p *Proxy) observe(snap *rt.Snapshot, ctx *plugin.Context, rec *recorder, r
 		"target", ctx.Target,
 		"client", ctx.ClientIP(),
 		"request_id", ctx.ID,
+		"trace_id", ctx.TraceID,
+		"span_id", ctx.SpanID,
 	}
 	if ctx.Consumer != nil {
 		attrs = append(attrs, "consumer", ctx.Consumer.Username)
@@ -541,6 +549,8 @@ func (p *Proxy) observe(snap *rt.Snapshot, ctx *plugin.Context, rec *recorder, r
 			Target:     ctx.Target,
 			ClientIP:   ctx.ClientIP(),
 			RequestID:  ctx.ID,
+			TraceID:    ctx.TraceID,
+			SpanID:     ctx.SpanID,
 			UserAgent:  ctx.R.UserAgent(),
 			Message:    message,
 			DurationMS: float64(duration.Microseconds()) / 1000,
@@ -578,6 +588,7 @@ func (w *recorder) Write(b []byte) (int, error) {
 	if !w.wrote {
 		w.WriteHeader(http.StatusOK)
 	}
+	// #nosec G705 -- transparent reverse proxy forwards upstream bytes verbatim.
 	n, err := w.ResponseWriter.Write(b)
 	w.bytes += int64(n)
 	return n, err

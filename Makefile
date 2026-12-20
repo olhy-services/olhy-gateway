@@ -11,7 +11,7 @@ LDFLAGS := -s -w \
 	-X github.com/olhy-services/olhy-gateway/internal/version.Commit=$(COMMIT) \
 	-X github.com/olhy-services/olhy-gateway/internal/version.BuildDate=$(BUILD_DATE)
 
-.PHONY: all build gateway ctl run check fmt vet test test-race tidy docker snapshot release-check release up down logs clean
+.PHONY: all build build-fips gateway ctl run check fmt vet test test-race tidy docker snapshot release-check release up down logs clean
 
 all: build
 
@@ -24,6 +24,12 @@ gateway:
 ctl:
 	@mkdir -p $(BIN_DIR)
 	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o $(CTL) ./cmd/olhyctl
+
+# Builds with Go's FIPS 140-3 cryptographic module (validated runtime builds).
+build-fips:
+	@mkdir -p $(BIN_DIR)
+	GOFIPS140=latest CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(GATEWAY)-fips ./cmd/gateway
+	GOFIPS140=latest CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o $(CTL)-fips ./cmd/olhyctl
 
 run:
 	go run ./cmd/gateway -config config/gateway.yaml -log-format text
@@ -58,7 +64,8 @@ release:
 	goreleaser release --clean
 
 up:
-	OLHY_ADMIN_TOKEN=$${OLHY_ADMIN_TOKEN:-dev-token-change-me} docker compose up --build -d
+	@test -n "$$OLHY_ADMIN_TOKEN" || (echo "defina OLHY_ADMIN_TOKEN (ao menos 32 bytes aleatorios)" && exit 1)
+	docker compose up --build -d
 
 down:
 	docker compose down

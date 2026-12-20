@@ -109,6 +109,7 @@ func (g *Group) Pick(req Request) *Node {
 	case "least_connections":
 		return g.pickLeast(eligible)
 	case "random":
+		// #nosec G404 -- target selection does not require cryptographic randomness.
 		return eligible[rand.IntN(len(eligible))]
 	case "consistent_hash", "ip_hash":
 		return g.pickHash(eligible, req)

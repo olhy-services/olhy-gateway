@@ -195,6 +195,7 @@ type jwtAuth struct {
 	audience        string
 	leeway          time.Duration
 	requireExp      bool
+	requireJTI      bool
 	consumerClaim   string
 	hideCredentials bool
 	requireConsumer bool
@@ -210,6 +211,7 @@ func newJWTAuth(raw map[string]any, env *plugin.Env) (plugin.Instance, error) {
 		audience:        plugin.String(raw, "audience", ""),
 		leeway:          plugin.Duration(raw, "leeway", 30*time.Second),
 		requireExp:      plugin.Bool(raw, "require_exp", true),
+		requireJTI:      plugin.Bool(raw, "require_jti", false),
 		consumerClaim:   plugin.String(raw, "consumer_claim", "sub"),
 		hideCredentials: plugin.Bool(raw, "hide_credentials", true),
 		requireConsumer: plugin.Bool(raw, "require_consumer", false),
@@ -307,6 +309,15 @@ func (p *jwtAuth) OnRequest(ctx *plugin.Context) error {
 		RequireExp: p.requireExp,
 	}); err != nil {
 		p.challenge(ctx, "Invalid token")
+		return nil
+	}
+	jti, _ := jwt.StringClaim(parsed.Claims, "jti")
+	if p.requireJTI && jti == "" {
+		p.challenge(ctx, "Token missing jti")
+		return nil
+	}
+	if jti != "" && p.env != nil && p.env.Revocations != nil && p.env.Revocations.IsRevoked(jti) {
+		p.challenge(ctx, "Token revoked")
 		return nil
 	}
 
