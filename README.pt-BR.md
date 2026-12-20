@@ -2,6 +2,8 @@
 
 [English](README.md) · **Português**
 
+**Site:** [gateway.olhy.com.br](https://gateway.olhy.com.br) — simulador de requisição, plugins e início rápido.
+
 API Gateway em Go, open source (MIT), para qualquer time que precise colocar um
 único binário no caminho do tráfego. Roteia por método, host, caminho, header e
 prioridade, balanceia entre alvos com health check, aplica autenticação e limites

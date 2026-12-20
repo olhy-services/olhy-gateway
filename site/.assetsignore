@@ -3,3 +3,4 @@ README.md
 tools
 wrangler.jsonc
 .assetsignore
+.wrangler

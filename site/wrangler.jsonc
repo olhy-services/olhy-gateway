@@ -7,6 +7,9 @@
     "directory": "."
   },
   "routes": [
-    { "pattern": "gateway.olhy.com.br", "custom_domain": true }
+    { "pattern": "gateway.olhy.com.br", "custom_domain": true },
+    // The zone has a catch-all "*/*" route to the store Worker, and routes win
+    // over custom domains; this more specific route wins over the catch-all.
+    { "pattern": "gateway.olhy.com.br/*", "zone_name": "olhy.com.br" }
   ]
 }
