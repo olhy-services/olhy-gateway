@@ -99,3 +99,14 @@ python3 -m http.server 4173 --directory site
 # validar em 1440px e 390px: sem overflow horizontal, menu mobile, abas,
 # troca de idioma, copiar comando, cenários do simulador e cena do guardião
 ```
+
+## Publicação
+
+O site sai em dois lugares a cada push no `main`:
+
+- **https://gateway.olhy.com.br** — Cloudflare Workers Builds ligado a este
+  repositório (diretório raiz `site`, sem build, deploy `npx wrangler deploy`).
+  `wrangler.jsonc` publica a pasta como assets estáticos; `.assetsignore` deixa
+  de fora este README, `tools/` e a própria config.
+- **GitHub Pages** — `.github/workflows/pages.yml`.
+

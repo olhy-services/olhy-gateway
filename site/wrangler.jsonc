@@ -1,0 +1,12 @@
+{
+  // Cloudflare Workers static assets. Deployed by Workers Builds on every push
+  // to main (root directory: site, deploy command: npx wrangler deploy).
+  "name": "olhy-gateway-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "."
+  },
+  "routes": [
+    { "pattern": "gateway.olhy.com.br", "custom_domain": true }
+  ]
+}

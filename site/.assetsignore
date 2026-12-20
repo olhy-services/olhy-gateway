@@ -1,0 +1,5 @@
+# Files in site/ that are not part of the published page.
+README.md
+tools
+wrangler.jsonc
+.assetsignore
