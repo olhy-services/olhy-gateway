@@ -93,9 +93,6 @@ func (p *hmacAuth) verify(ctx *plugin.Context) error {
 		if entry, ok := p.env.Consumers.HMAC[keyID]; ok {
 			consumerSecret = entry.Cred.Secret
 			consumerID = entry.Consumer.Username
-			if !p.signBody {
-				applyConsumer(ctx, entry.Consumer)
-			}
 		}
 	}
 	if consumerSecret == "" && p.secret != "" && p.keyID == keyID {
@@ -116,6 +113,7 @@ func (p *hmacAuth) verify(ctx *plugin.Context) error {
 	if subtle.ConstantTimeCompare(expected, got) != 1 {
 		return errConfig("hmac-auth", "signature mismatch")
 	}
+	// Bind the consumer only after the signature is verified constant-time.
 	if consumerID != "" {
 		if entry, ok := p.env.Consumers.ByUsername[consumerID]; ok {
 			applyConsumer(ctx, entry)

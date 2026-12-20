@@ -17,6 +17,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"strings"
@@ -344,7 +345,7 @@ func (j *JWKS) refresh() error {
 		return fmt.Errorf("jwks: unexpected status %d", resp.StatusCode)
 	}
 	var doc jwkDocument
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&doc); err != nil {
 		return err
 	}
 	keys := make(map[string]crypto.PublicKey, len(doc.Keys))

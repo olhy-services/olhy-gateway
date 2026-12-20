@@ -163,12 +163,13 @@ type BufferedResponse interface {
 
 // Env is shared by plugin factories during a configuration build.
 type Env struct {
-	Redis       *redis.Client
-	RedisPrefix string
-	Metrics     *metrics.Metrics
-	Logger      *slog.Logger
-	Consumers   *Consumers
-	Config      *config.Config
+	Redis          *redis.Client
+	RedisPrefix    string
+	Metrics        *metrics.Metrics
+	Logger         *slog.Logger
+	Consumers      *Consumers
+	Config         *config.Config
+	TrustedProxies []*net.IPNet
 }
 
 // Factory builds a plugin from raw configuration.

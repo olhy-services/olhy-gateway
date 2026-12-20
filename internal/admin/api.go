@@ -408,7 +408,11 @@ func (s *Server) handleSetUI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRotateToken(w http.ResponseWriter, r *http.Request) {
-	token := newToken()
+	token, err := newToken()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not generate a new token")
+		return
+	}
 	if err := s.Control.RotateAdminToken(token); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

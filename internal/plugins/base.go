@@ -24,7 +24,7 @@ func (b base) Priority() int { return b.priority }
 func randomID() string {
 	var buf [16]byte
 	if _, err := rand.Read(buf[:]); err != nil {
-		return "req-" + hex.EncodeToString(buf[:8])
+		return "req-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 	}
 	return hex.EncodeToString(buf[:])
 }

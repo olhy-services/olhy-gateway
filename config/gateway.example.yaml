@@ -19,12 +19,12 @@ gateway:
   request_id_header: X-Request-Id
   server_header: olhy-gateway
   access_log: true
-  # Preencha com os balanceadores/reverse proxies da sua rede. Sem esta lista o
-  # header X-Forwarded-For do cliente é ignorado.
-  trusted_proxies:
-    - 10.0.0.0/8
-    - 172.16.0.0/12
-    - 192.168.0.0/16
+  # Preencha apenas com os IPs/CIDRs dos balanceadores/reverse proxies reais.
+  # Sem esta lista o header X-Forwarded-For do cliente é ignorado (fail-safe).
+  # Evite faixas privadas amplas quando a porta é publicada via Docker, pois
+  # conexões externas chegam pelo IP da bridge (ex.: 172.x) e passariam a ser
+  # tratadas como proxy confiável.
+  trusted_proxies: []
 
 admin:
   # Defina via ambiente OLHY_ADMIN_TOKEN (obrigatório quando admin está ativo).

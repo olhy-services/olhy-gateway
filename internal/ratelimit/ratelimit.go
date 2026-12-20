@@ -74,13 +74,17 @@ func (b *Bucket) AllowAt(key string, now time.Time) (bool, int, time.Duration) {
 }
 
 func (b *Bucket) gcLocked(now time.Time) {
-	if now.Sub(b.lastGC) < time.Minute && len(b.states) < 10000 {
+	// Cleanup runs at most once per minute (independent of map size) so an
+	// attacker cannot force an O(n) scan on every request. Any state idle for
+	// two windows can be dropped: a fresh state starts full, which is exactly
+	// what the idle state would have refilled to anyway.
+	if now.Sub(b.lastGC) < time.Minute {
 		return
 	}
 	b.lastGC = now
 	cutoff := now.Add(-2 * b.window)
 	for k, st := range b.states {
-		if st.last.Before(cutoff) && st.tokens >= b.limit {
+		if st.last.Before(cutoff) {
 			delete(b.states, k)
 		}
 	}

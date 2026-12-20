@@ -101,6 +101,12 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.pluginFailure(snap, ctx, rec, err, start)
 		return
 	}
+	// An aborted request must not run consumer-scoped plugins: the consumer
+	// chain is only legitimate after route authentication succeeded.
+	if ctx.Aborted() {
+		p.finishPluginResponse(snap, ctx, route, nil, rec, start)
+		return
+	}
 	var consumerChain *plugin.Chain
 	if ctx.Consumer != nil {
 		consumerChain = snap.ConsumerChains[ctx.Consumer.Username]
@@ -693,11 +699,10 @@ func copyHeaders(dst, src http.Header) {
 }
 
 func setForwardedHeaders(out, in *http.Request, node *balancer.Node, clientIP string) {
-	if prior := out.Header.Get("X-Forwarded-For"); prior != "" {
-		out.Header.Set("X-Forwarded-For", prior+", "+clientIP)
-	} else {
-		out.Header.Set("X-Forwarded-For", clientIP)
-	}
+	// Never forward a client-supplied chain: only the address already resolved
+	// from the trusted proxy boundary (or the socket peer) is trustworthy.
+	out.Header.Set("X-Forwarded-For", clientIP)
+	out.Header.Del("Forwarded")
 	scheme := "http"
 	if in.TLS != nil {
 		scheme = "https"
@@ -820,12 +825,11 @@ func flattenHeaders(h http.Header) map[string]string {
 		if len(values) == 0 {
 			continue
 		}
-		switch strings.ToLower(name) {
-		case "authorization", "proxy-authorization", "cookie", "set-cookie", "x-api-key", "x-admin-token", "x-hmac-signature", "x-signature":
+		if telemetry.IsSecretHeader(name) {
 			out[name] = "[redacted]"
-		default:
-			out[name] = strings.Join(values, ", ")
+			continue
 		}
+		out[name] = strings.Join(values, ", ")
 	}
 	return out
 }
@@ -837,22 +841,7 @@ func maskedPath(u *url.URL) string {
 	if u.RawQuery == "" {
 		return u.Path
 	}
-	return u.Path + "?" + redactQuery(u.RawQuery)
-}
-
-func redactQuery(raw string) string {
-	parts := strings.Split(raw, "&")
-	for i, part := range parts {
-		key := part
-		if idx := strings.IndexByte(part, '='); idx >= 0 {
-			key = part[:idx]
-		}
-		switch strings.ToLower(key) {
-		case "token", "access_token", "apikey", "api_key", "key", "secret", "password", "signature":
-			parts[i] = key + "=[redacted]"
-		}
-	}
-	return strings.Join(parts, "&")
+	return u.Path + "?" + telemetry.RedactQuery(u.RawQuery)
 }
 
 func jsonBody(message string) []byte {

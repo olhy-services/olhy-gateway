@@ -8,13 +8,13 @@ import (
 	"embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"mime"
 	"net"
 	"net/http"
 	"path"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -342,12 +342,13 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]any{"error": message, "status": status})
 }
 
-func newToken() string {
+func newToken() (string, error) {
 	var buf [24]byte
 	if _, err := rand.Read(buf[:]); err != nil {
-		return strconv.FormatInt(time.Now().UnixNano(), 36)
+		// Never fall back to a predictable token.
+		return "", errors.New("could not read cryptographically secure randomness")
 	}
-	return hex.EncodeToString(buf[:])
+	return hex.EncodeToString(buf[:]), nil
 }
 
 // authLimiter throttles failed attempts per client address.

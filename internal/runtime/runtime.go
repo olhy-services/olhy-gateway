@@ -204,12 +204,13 @@ func (m *Manager) build(cfg *config.Config) (*Snapshot, error) {
 		redisPrefix = cfg.Redis.Prefix
 	}
 	env := &plugin.Env{
-		Redis:       snap.Redis,
-		RedisPrefix: redisPrefix,
-		Metrics:     m.metrics,
-		Logger:      m.logger,
-		Consumers:   consumers,
-		Config:      cfg,
+		Redis:          snap.Redis,
+		RedisPrefix:    redisPrefix,
+		Metrics:        m.metrics,
+		Logger:         m.logger,
+		Consumers:      consumers,
+		Config:         cfg,
+		TrustedProxies: trusted,
 	}
 
 	for i := range cfg.Upstreams {

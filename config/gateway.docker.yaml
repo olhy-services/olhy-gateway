@@ -15,10 +15,10 @@ gateway:
   request_id_header: X-Request-Id
   server_header: olhy-gateway
   access_log: true
-  trusted_proxies:
-    - 10.0.0.0/8
-    - 172.16.0.0/12
-    - 192.168.0.0/16
+  # Deixe vazio quando a porta do proxy é publicada diretamente pelo Docker:
+  # conexões externas chegam pelo IP da bridge (172.x) e seriam tratadas como
+  # proxy confiável. Configure apenas os IPs/CIDRs do seu balanceador real.
+  trusted_proxies: []
 
 admin:
   allow_insecure: false

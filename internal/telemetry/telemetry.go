@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -370,7 +371,7 @@ func sanitizeHeaders(h map[string]string) map[string]string {
 	}
 	out := make(map[string]string, len(h))
 	for k, v := range h {
-		if isSecretHeader(k) {
+		if IsSecretHeader(k) {
 			out[k] = "[redacted]"
 			continue
 		}
@@ -382,12 +383,68 @@ func sanitizeHeaders(h map[string]string) map[string]string {
 	return out
 }
 
-func isSecretHeader(name string) bool {
-	switch strings.ToLower(name) {
-	case "authorization", "cookie", "set-cookie", "x-api-key", "apikey", "x-admin-token", "proxy-authorization", "x-gateway-signature":
+// IsSecretHeader reports whether a header name is likely to carry a credential
+// or signature. It covers the built-in plugin headers and custom auth header
+// names configured per route.
+func IsSecretHeader(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	if lower == "" {
+		return false
+	}
+	switch lower {
+	case "authorization", "proxy-authorization", "cookie", "set-cookie",
+		"apikey", "x-api-key", "x-admin-token", "x-gateway-signature",
+		"x-hmac-signature", "x-signature", "x-auth-token", "x-access-token":
 		return true
 	}
+	for _, marker := range []string{
+		"token", "secret", "password", "passwd", "apikey", "api-key", "api_key",
+		"authorization", "cookie", "signature", "credential",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return strings.HasSuffix(lower, "-key") || lower == "key"
+}
+
+func sensitiveQueryKey(raw string) bool {
+	key := strings.ToLower(strings.TrimSpace(raw))
+	if key == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"token", "secret", "password", "passwd", "key", "signature", "sign",
+		"auth", "credential",
+	} {
+		if strings.Contains(key, marker) {
+			return true
+		}
+	}
 	return false
+}
+
+// RedactQuery masks the value of credential-like query parameters so paths
+// recorded in access logs and telemetry never retain secrets.
+func RedactQuery(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	parts := strings.Split(raw, "&")
+	for i, part := range parts {
+		key := part
+		if idx := strings.IndexByte(part, '='); idx >= 0 {
+			key = part[:idx]
+		}
+		decoded := key
+		if unescaped, err := url.QueryUnescape(key); err == nil {
+			decoded = unescaped
+		}
+		if sensitiveQueryKey(decoded) {
+			parts[i] = key + "=[redacted]"
+		}
+	}
+	return strings.Join(parts, "&")
 }
 
 func newID() string {

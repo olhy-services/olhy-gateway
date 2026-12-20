@@ -8,9 +8,9 @@ services:
     image: olhy-gateway:dev
     ports:
       - "8080:8080"
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     environment:
-      OLHY_ADMIN_TOKEN: ${OLHY_ADMIN_TOKEN:-dev-token-change-me}
+      OLHY_ADMIN_TOKEN: ${OLHY_ADMIN_TOKEN:?defina OLHY_ADMIN_TOKEN com ao menos 32 bytes aleatorios}
       OLHY_CONFIG: /data/gateway.yaml
       OLHY_LOG_FORMAT: text
     volumes:

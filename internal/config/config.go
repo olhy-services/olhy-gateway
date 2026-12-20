@@ -539,6 +539,12 @@ func (c *Config) Validate() error {
 			add("ui.accent must be a hex color like #0b6b4f")
 		}
 	}
+	if len([]rune(c.UI.Title)) > 120 {
+		add("ui.title must be at most 120 characters")
+	}
+	if len([]rune(c.UI.LogoText)) > 32 {
+		add("ui.logo_text must be at most 32 characters")
+	}
 	if c.Telemetry.File != "" && c.Telemetry.MaxFileMB <= 0 {
 		add("telemetry.max_file_mb must be greater than zero")
 	}

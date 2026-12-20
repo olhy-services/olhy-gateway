@@ -294,9 +294,49 @@ func TestHMACAuth(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("valid signature status = %d, body = %s", rec.Code, rec.Body.String())
 	}
+	if got := rec.Header().Get("X-Consumer-Username"); got != "billing" {
+		t.Fatalf("valid signature X-Consumer-Username = %q, want billing", got)
+	}
 	rec = h.do(t, http.MethodPost, "/internal", sign("wrong", "sha256="), body)
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("invalid signature status = %d, want 401", rec.Code)
+	}
+	if got := rec.Header().Get("X-Consumer-Username"); got != "" {
+		t.Fatalf("invalid signature leaked consumer identity: %q", got)
+	}
+}
+
+func TestHMACAuthInvalidDoesNotRunConsumerChain(t *testing.T) {
+	const (
+		keyID  = "billing-v1"
+		secret = "hmac-secret"
+	)
+	h := newHarness(t, func(cfg *config.Config, _ string) {
+		cfg.Consumers = []config.Consumer{{
+			Username: "billing",
+			HMAC:     []config.HMACCred{{KeyID: keyID, Secret: secret}},
+			Plugins: []config.Plugin{{Name: "ip-acl", Config: map[string]any{
+				"allow": []any{"10.0.0.0/8"},
+			}}},
+		}}
+		cfg.Routes = []config.Route{route("signed", "test", []string{"/internal"}, "private",
+			config.Plugin{Name: "hmac-auth", Config: map[string]any{"mode": "verify"}},
+		)}
+	})
+	body := `{"amount":10}`
+	ts := strconv.FormatInt(time.Now().Unix(), 10)
+	sum := sha256.Sum256([]byte(body))
+	canonical := strings.Join([]string{http.MethodPost, "/internal", "", ts, hex.EncodeToString(sum[:])}, "\n")
+	mac := hmac.New(sha256.New, []byte("wrong-secret"))
+	_, _ = mac.Write([]byte(canonical))
+	headers := map[string]string{
+		"X-Gateway-Key-Id":    keyID,
+		"X-Gateway-Timestamp": ts,
+		"X-Gateway-Signature": "sha256=" + hex.EncodeToString(mac.Sum(nil)),
+	}
+	rec := h.do(t, http.MethodPost, "/internal", headers, body)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("invalid signature status = %d, want 401 (consumer chain must not run)", rec.Code)
 	}
 }
 
@@ -332,5 +372,152 @@ func TestRequestIDPropagation(t *testing.T) {
 	hdr := h.lastHdr.Load().(http.Header)
 	if got := hdr.Get("X-Request-Id"); got != "incoming-id" {
 		t.Fatalf("upstream X-Request-Id = %q", got)
+	}
+}
+
+func TestRequestIDRejectsUnsafeIncomingValue(t *testing.T) {
+	h := newHarness(t, func(cfg *config.Config, _ string) {
+		cfg.Routes = []config.Route{route("public", "test", []string{"/public"}, "public")}
+	})
+	unsafe := strings.Repeat("x", 200) + " injected value"
+	rec := h.do(t, http.MethodGet, "/public", map[string]string{"X-Request-Id": unsafe}, "")
+	got := rec.Header().Get("X-Request-Id")
+	if got == "" || got == unsafe || strings.ContainsAny(got, " \t\r\n") {
+		t.Fatalf("X-Request-Id = %q, want a safe generated id", got)
+	}
+	hdr := h.lastHdr.Load().(http.Header)
+	if hdr.Get("X-Request-Id") != got {
+		t.Fatalf("upstream X-Request-Id = %q, want %q", hdr.Get("X-Request-Id"), got)
+	}
+}
+
+func TestProxyIgnoresSpoofedForwardedHeaders(t *testing.T) {
+	h := newHarness(t, func(cfg *config.Config, _ string) {
+		cfg.Routes = []config.Route{route("public", "test", []string{"/public"}, "public")}
+	})
+	rec := h.do(t, http.MethodGet, "/public", map[string]string{
+		"X-Forwarded-For": "198.51.100.99, 10.0.0.1",
+		"X-Real-IP":       "198.51.100.99",
+		"Forwarded":       "for=198.51.100.99",
+	}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	hdr := h.lastHdr.Load().(http.Header)
+	if got := hdr.Get("X-Forwarded-For"); got != "203.0.113.9" {
+		t.Fatalf("X-Forwarded-For = %q, want resolved client IP only", got)
+	}
+	if got := hdr.Get("X-Real-IP"); got != "203.0.113.9" {
+		t.Fatalf("X-Real-IP = %q, want resolved client IP", got)
+	}
+	if got := hdr.Get("Forwarded"); got != "" {
+		t.Fatalf("client Forwarded header was forwarded: %q", got)
+	}
+}
+
+func TestProxyResolvesClientIPBehindTrustedProxy(t *testing.T) {
+	h := newHarness(t, func(cfg *config.Config, _ string) {
+		cfg.Gateway.TrustedProxies = []string{"203.0.113.0/24"}
+		cfg.Routes = []config.Route{route("public", "test", []string{"/public"}, "public")}
+	})
+	rec := h.do(t, http.MethodGet, "/public", map[string]string{
+		"X-Forwarded-For": "198.51.100.99",
+	}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	hdr := h.lastHdr.Load().(http.Header)
+	if got := hdr.Get("X-Forwarded-For"); got != "198.51.100.99" {
+		t.Fatalf("X-Forwarded-For = %q, want resolved client from trusted proxy", got)
+	}
+}
+
+func TestCacheIsolatesCredentials(t *testing.T) {
+	h := newHarness(t, func(cfg *config.Config, _ string) {
+		cfg.Routes = []config.Route{route("cached", "test", []string{"/cached"}, "public",
+			config.Plugin{Name: "cache", Config: map[string]any{
+				"ttl": "30s", "strategy": "memory", "cache_authorized": true,
+			}},
+		)}
+	})
+	first := h.do(t, http.MethodGet, "/cached", map[string]string{"Authorization": "Bearer user-a"}, "")
+	if first.Code != http.StatusOK {
+		t.Fatalf("first status = %d", first.Code)
+	}
+	second := h.do(t, http.MethodGet, "/cached", map[string]string{"Authorization": "Bearer user-b"}, "")
+	if second.Code != http.StatusOK {
+		t.Fatalf("second status = %d", second.Code)
+	}
+	if hits := h.hits.Load(); hits != 2 {
+		t.Fatalf("different credentials shared a cache entry: hits = %d, want 2", hits)
+	}
+	third := h.do(t, http.MethodGet, "/cached", map[string]string{"Authorization": "Bearer user-a"}, "")
+	if third.Header().Get("X-Cache-Status") != "hit" {
+		t.Fatalf("same credential should hit cache, got %q", third.Header().Get("X-Cache-Status"))
+	}
+	if hits := h.hits.Load(); hits != 2 {
+		t.Fatalf("hits = %d, want 2", hits)
+	}
+}
+
+func TestTelemetryRedactsCredentials(t *testing.T) {
+	h := newHarness(t, func(cfg *config.Config, _ string) {
+		cfg.Routes = []config.Route{route("public", "test", []string{"/public"}, "public")}
+	})
+	rec := h.do(t, http.MethodGet, "/public/boom?token=topsecret&x_custom_secret=leaked&normal=ok", map[string]string{
+		"Authorization":       "Bearer super-secret",
+		"X-Gateway-Signature": "sha256=deadbeef",
+		"X-Custom-Key":        "custom-secret",
+	}, "")
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	entries := h.tel.List(telemetry.Filter{})
+	if len(entries) != 1 {
+		t.Fatalf("telemetry entries = %d, want 1", len(entries))
+	}
+	e := entries[0]
+	for _, secret := range []string{"topsecret", "leaked", "super-secret", "deadbeef", "custom-secret"} {
+		if strings.Contains(e.Path, secret) {
+			t.Fatalf("path leaked secret %q: %s", secret, e.Path)
+		}
+		for name, value := range e.Headers {
+			if strings.Contains(value, secret) {
+				t.Fatalf("header %s leaked secret %q: %s", name, secret, value)
+			}
+		}
+	}
+	if !strings.Contains(e.Path, "normal=ok") {
+		t.Fatalf("non-sensitive query parameter was lost: %s", e.Path)
+	}
+	for _, header := range []string{"Authorization", "X-Gateway-Signature", "X-Custom-Key"} {
+		if got := e.Headers[header]; got != "[redacted]" {
+			t.Fatalf("header %s = %q, want [redacted]", header, got)
+		}
+	}
+}
+
+func TestMTLSTrustHeaderRequiresTrustedProxy(t *testing.T) {
+	routeWithMTLS := func(cfg *config.Config) {
+		cfg.Routes = []config.Route{route("mtls", "test", []string{"/mtls"}, "private",
+			config.Plugin{Name: "mtls-auth", Config: map[string]any{
+				"trust_forwarded_header": true,
+			}},
+		)}
+	}
+
+	untrusted := newHarness(t, func(cfg *config.Config, _ string) { routeWithMTLS(cfg) })
+	rec := untrusted.do(t, http.MethodGet, "/mtls", map[string]string{"X-Client-Cert-CN": "service-a"}, "")
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("untrusted forwarded CN status = %d, want 401", rec.Code)
+	}
+
+	trusted := newHarness(t, func(cfg *config.Config, _ string) {
+		cfg.Gateway.TrustedProxies = []string{"203.0.113.0/24"}
+		routeWithMTLS(cfg)
+	})
+	rec = trusted.do(t, http.MethodGet, "/mtls", map[string]string{"X-Client-Cert-CN": "service-a"}, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("trusted proxy forwarded CN status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 }

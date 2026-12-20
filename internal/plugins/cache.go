@@ -172,6 +172,16 @@ func (p *cachePlugin) key(ctx *plugin.Context) string {
 		b.WriteString(ctx.Consumer.Username)
 		b.WriteByte('|')
 	}
+	// Even when no auth plugin resolved a consumer, credentials and cookies
+	// must never share a cache entry with another caller's identity.
+	for _, header := range []string{"Authorization", "Cookie", "X-API-Key"} {
+		for _, value := range ctx.R.Header.Values(header) {
+			b.WriteString(strings.ToLower(header))
+			b.WriteByte('=')
+			b.WriteString(plugin.Hash(value))
+			b.WriteByte('|')
+		}
+	}
 	b.WriteString(ctx.R.Method)
 	b.WriteByte('|')
 	b.WriteString(ctx.R.Host)

@@ -69,11 +69,12 @@ func (p *circuitBreaker) OnRequest(ctx *plugin.Context) error {
 		st.halfInFlight = 0
 	}
 	if st.open {
+		retryAfter := max(1, int(time.Until(st.openUntil).Seconds()))
 		p.mu.Unlock()
 		if p.metrics != nil {
 			p.metrics.CircuitOpen.With(ctx.Route).Inc()
 		}
-		ctx.ResponseHeader().Set("Retry-After", itoa(max(1, int(time.Until(st.openUntil).Seconds()))))
+		ctx.ResponseHeader().Set("Retry-After", itoa(retryAfter))
 		ctx.AbortJSON(http.StatusServiceUnavailable, map[string]string{"message": "circuit breaker is open"})
 		return nil
 	}
@@ -92,24 +93,30 @@ func (p *circuitBreaker) OnRequest(ctx *plugin.Context) error {
 }
 
 func (p *circuitBreaker) OnResponse(ctx *plugin.Context) error {
-	key, _ := ctx.Vars["circuit_key"].(string)
-	if key == "" {
-		return nil
-	}
 	failure := false
 	if ctx.Resp != nil {
 		failure = p.statusCodes[ctx.Resp.Status]
 	}
-	p.report(key, failure, ctx)
+	p.finish(ctx, failure)
 	return nil
 }
 
 func (p *circuitBreaker) OnError(ctx *plugin.Context, err error) {
+	p.finish(ctx, true)
+}
+
+// finish reports one outcome per request, even when both OnError and
+// OnResponse run for the same failed request.
+func (p *circuitBreaker) finish(ctx *plugin.Context, failure bool) {
 	key, _ := ctx.Vars["circuit_key"].(string)
 	if key == "" {
 		return
 	}
-	p.report(key, true, ctx)
+	if done, _ := ctx.Vars["circuit_done"].(bool); done {
+		return
+	}
+	ctx.Vars["circuit_done"] = true
+	p.report(key, failure, ctx)
 }
 
 func (p *circuitBreaker) report(key string, failure bool, ctx *plugin.Context) {
