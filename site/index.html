@@ -21,6 +21,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
+  <script src="./guara-sprite.js" defer></script>
   <script src="./app.js" defer></script>
   <script type="application/ld+json">
   {
@@ -38,9 +39,8 @@
 <body>
   <a class="skip-link" href="#main" data-en="Skip to content" data-pt="Pular para o conteúdo">Skip to content</a>
 
-  <div class="scanlines" aria-hidden="true"></div>
-
   <header class="site-header">
+    <div class="xp-bar" aria-hidden="true"><span class="xp-fill" id="xp-fill"></span></div>
     <div class="wrap header-inner">
       <a class="brand" href="#top" aria-label="Olhy Gateway — top" data-aria-en="Olhy Gateway — back to top" data-aria-pt="Olhy Gateway — voltar ao topo">
         <img class="logo-mark" src="./assets/icon.svg" width="28" height="28" alt="">
@@ -76,6 +76,7 @@
   <main id="main">
     <!-- ============================== HERO ============================== -->
     <section class="hero" id="top" aria-labelledby="hero-title">
+      <canvas class="hero-sky" id="hero-sky" aria-hidden="true"></canvas>
       <div class="wrap hero-grid">
         <div class="hero-copy">
           <p class="eyebrow hero-eyebrow"><span class="sq sq-green" aria-hidden="true"></span><span data-en="Open source · MIT · single binary in Go" data-pt="Open source · MIT · binário único em Go">Open source · MIT · single binary in Go</span></p>
@@ -84,9 +85,15 @@
               data-pt-html="Toda a sua API,<br>num só<br><span class='pixel accent'>GATEWAY</span><span class='h1-cursor' aria-hidden='true'></span>">Your whole API,<br>through one<br><span class="pixel accent">GATEWAY</span><span class="h1-cursor" aria-hidden="true"></span></h1>
           <p class="hero-lead" data-en="Routing, authentication, rate limits, cache, response encryption and telemetry in one Go binary. One YAML file, optional Redis, no platform to operate." data-pt="Roteamento, autenticação, rate limit, cache, criptografia de resposta e telemetria em um único binário Go. Um arquivo YAML, Redis opcional e nenhuma plataforma para operar.">Routing, authentication, rate limits, cache, response encryption and telemetry in one Go binary. One YAML file, optional Redis, no platform to operate.</p>
           <div class="hero-ctas">
-            <a class="btn btn-primary" href="#install"><span data-en="Start in 2 minutes" data-pt="Começar em 2 minutos">Start in 2 minutes</span><span class="btn-glyph" aria-hidden="true">▸</span></a>
+            <a class="btn btn-primary" href="#install"><span data-en="Run it locally" data-pt="Rodar localmente">Run it locally</span><span class="btn-glyph" aria-hidden="true">▸</span></a>
             <a class="btn btn-ghost" href="#features"><span data-en="See what's inside" data-pt="Ver o que tem dentro">See what's inside</span><span class="btn-glyph" aria-hidden="true">↓</span></a>
           </div>
+          <dl class="hud" aria-label="Olhy Gateway in numbers" data-aria-en="Olhy Gateway in numbers" data-aria-pt="Olhy Gateway em números">
+            <div class="hud-item"><dt data-en="plugins" data-pt="plugins">plugins</dt><dd data-count="15">015</dd></div>
+            <div class="hud-item"><dt data-en="balancers" data-pt="balanceadores">balancers</dt><dd data-count="6">006</dd></div>
+            <div class="hud-item"><dt data-en="binary" data-pt="binário">binary</dt><dd data-count="1">001</dd></div>
+            <div class="hud-item"><dt data-en="required deps" data-pt="deps obrigatórias">required deps</dt><dd data-count="0">000</dd></div>
+          </dl>
         </div>
 
         <div class="hero-sim">
@@ -107,23 +114,18 @@
             </div>
             <div class="sim-chain"><span class="chain-label mono" data-en="plugins" data-pt="plugins">plugins</span><span class="chain-items mono" id="sim-chain"></span></div>
             <div class="terminal mono" id="sim-log" role="group" aria-label="Simulated request log" data-aria-en="Simulated request log" data-aria-pt="Log simulado da requisição"></div>
-            <p class="sim-note" data-en="No request leaves this page. The terminal replays the behaviour configured in the example file." data-pt="Nenhuma requisição sai desta página. O terminal reproduz o comportamento configurado no arquivo de exemplo.">No request leaves this page. The terminal replays the behaviour configured in the example file.</p>
+            <p class="sim-note" data-en="Simulation: no request leaves this page. Pick a scenario to follow one request through the plugins and back." data-pt="Simulação: nenhuma requisição sai desta página. Escolha um cenário para acompanhar uma requisição pelos plugins e de volta.">Simulation: no request leaves this page. Pick a scenario to follow one request through the plugins and back.</p>
           </div>
           <p class="sr-only" id="sim-status" aria-live="polite"></p>
         </div>
       </div>
     </section>
 
-    <!-- ============================== TICKER ============================== -->
-    <div class="ticker" aria-hidden="true">
-      <div class="ticker-track" id="ticker-track"></div>
-    </div>
-
     <!-- ============================== PROBLEM ============================== -->
     <section class="section" id="problem" aria-labelledby="problem-title">
       <div class="wrap">
         <div class="section-head">
-          <p class="eyebrow"><span class="accent">[ 01 ]</span> · <span data-en="the problem" data-pt="o problema">the problem</span></p>
+          <p class="eyebrow"><span class="accent lv">LV.01</span> · <span data-en="the problem" data-pt="o problema">the problem</span></p>
           <h2 class="h2" id="problem-title" data-en="A gateway shouldn't be a second platform to operate." data-pt="Um gateway não deveria ser uma segunda plataforma para operar.">A gateway shouldn't be a second platform to operate.</h2>
           <p class="lead" data-en="Most setups ask for a control plane, a database, a separate dashboard build and an extra runtime to keep alive. Olhy Gateway is one static Go binary reading one YAML file. Redis is optional — only when you need shared limits or cache across replicas." data-pt="A maioria das stacks pede um control plane, um banco, um painel separado para buildar e um runtime extra para manter vivo. O Olhy Gateway é um binário Go estático lendo um arquivo YAML. Redis é opcional — só quando você precisa de limites ou cache compartilhados entre réplicas.">Most setups ask for a control plane, a database, a separate dashboard build and an extra runtime to keep alive. Olhy Gateway is one static Go binary reading one YAML file. Redis is optional — only when you need shared limits or cache across replicas.</p>
         </div>
@@ -178,6 +180,8 @@
       </div>
     </section>
 
+    <div class="meadow" aria-hidden="true"><canvas id="meadow-canvas"></canvas></div>
+
     <!-- ============================== GUARDIAN ============================== -->
     <section class="section guardian" id="guardian" aria-labelledby="guardian-title">
       <div class="wrap guardian-grid">
@@ -190,57 +194,59 @@
             </div>
             <div class="guardian-canvas-wrap">
               <canvas id="guardian-canvas" width="256" height="176" role="img"
-                      aria-label="Pixel art maned wolf sitting beside a glowing portal, pointing the way, with a small boat sailing on the water."
-                      data-aria-en="Pixel art maned wolf sitting beside a glowing portal, pointing the way, with a small boat sailing on the water."
-                      data-aria-pt="Lobo-guará em pixel art sentado ao lado de um portal brilhante, apontando o caminho, com um pequeno barco navegando na água.">Lobo-guará sentado ao lado de um portal, apontando o caminho.</canvas>
+                      aria-label="Pixel art maned wolf guarding a portal with a boom barrier. Requests walk up; the barrier opens for allowed ones and stays shut for requests without a key."
+                      data-aria-en="Pixel art maned wolf guarding a portal with a boom barrier. Requests walk up; the barrier opens for allowed ones and stays shut for requests without a key."
+                      data-aria-pt="Lobo-guará em pixel art guardando um portal com cancela. As requisições chegam; a cancela abre para as permitidas e fica fechada para quem chega sem chave.">Lobo-guará guardando o portal com uma cancela.</canvas>
             </div>
-            <div class="guardian-controls" role="group" aria-label="Send a boat through the gate" data-aria-en="Send a boat through the gate" data-aria-pt="Mandar um barco pelo portão">
-              <button class="pixel-btn route-public is-active" type="button" data-route="public" aria-pressed="true"><span class="pixel-sq" aria-hidden="true"></span><span data-en="public" data-pt="público">public</span></button>
-              <button class="pixel-btn route-key" type="button" data-route="key" aria-pressed="false"><span class="pixel-sq" aria-hidden="true"></span><span data-en="with key" data-pt="com chave">with key</span></button>
-              <button class="pixel-btn route-denied" type="button" data-route="denied" aria-pressed="false"><span class="pixel-sq" aria-hidden="true"></span><span data-en="no key" data-pt="sem chave">no key</span></button>
-              <span class="guardian-status mono" id="guara-status" role="status" aria-live="polite">200 OK · public request passes</span>
+            <div class="guardian-controls" role="group" aria-label="Send a request to the gate" data-aria-en="Send a request to the gate" data-aria-pt="Mandar uma requisição ao portão">
+              <button class="pixel-btn route-public is-active" type="button" data-route="public" aria-pressed="true"><span class="pixel-sq" aria-hidden="true"></span><span data-en="public route" data-pt="rota pública">public route</span></button>
+              <button class="pixel-btn route-key" type="button" data-route="key" aria-pressed="false"><span class="pixel-sq" aria-hidden="true"></span><span data-en="private + key" data-pt="privada + chave">private + key</span></button>
+              <button class="pixel-btn route-denied" type="button" data-route="denied" aria-pressed="false"><span class="pixel-sq" aria-hidden="true"></span><span data-en="private, no key" data-pt="privada, sem chave">private, no key</span></button>
+              <span class="guardian-status mono" id="guara-status" role="status" aria-live="polite">200 OK · public route, the gate opens</span>
             </div>
-            <p class="sim-note" data-en="Click a button or the scene to launch a pixel boat. The guardian lets it through or blocks it at the portal." data-pt="Clique em um botão ou na cena para lançar um barco pixel. O guardião deixa passar ou barra no portal.">Click a button or the scene to launch a pixel boat. The guardian lets it through or blocks it at the portal.</p>
+            <p class="sim-note" data-en="Same rules as the example config: /public is open, /api requires key-auth." data-pt="As mesmas regras da config de exemplo: /public é aberta, /api exige key-auth.">Same rules as the example config: /public is open, /api requires key-auth.</p>
+          </div>
+
+          <div class="window gate-window">
+            <div class="window-bar">
+              <div class="window-squares" aria-hidden="true"><span></span><span></span><span></span></div>
+              <span class="window-title mono">access.log</span>
+              <span class="sim-badge"><span data-en="latest 5" data-pt="últimas 5">latest 5</span></span>
+            </div>
+            <ol class="gate-log mono" id="gate-log" aria-label="Requests handled by the gate in this simulation" data-aria-en="Requests handled by the gate in this simulation" data-aria-pt="Requisições tratadas pelo portão nesta simulação"></ol>
+            <p class="gate-caption" data-en="A private route without an authentication plugin doesn't even load: the gateway rejects the config." data-pt="Rota privada sem plugin de autenticação nem carrega: o gateway rejeita a config.">A private route without an authentication plugin doesn't even load: the gateway rejects the config.</p>
           </div>
         </div>
 
         <div class="guardian-side">
           <div class="guardian-copy">
-            <p class="eyebrow"><span class="accent">[ 02 ]</span> · <span data-en="the guardian" data-pt="o guardião">the guardian</span></p>
-            <h2 class="h2" id="guardian-title" data-en="The guardian of the gate." data-pt="O guardião do portão.">The guardian of the gate.</h2>
-            <p class="lead" data-en="The maned wolf decides who passes and where they go. Sitting beside the portal, he reads each request, checks credentials and points the way — or blocks the entrance." data-pt="O lobo-guará decide quem passa e para onde vai. Sentado ao lado do portal, ele lê cada requisição, confere credenciais e aponta o caminho — ou barra a entrada.">The maned wolf decides who passes and where they go. Sitting beside the portal, he reads each request, checks credentials and points the way — or blocks the entrance.</p>
-            <dl class="guara-facts">
-              <div>
-                <dt class="mono" data-en="mascot" data-pt="mascote">mascot</dt>
-                <dd data-en="Maned wolf — the guardian of the gate, who decides who passes and where they go." data-pt="Lobo-guará — o guardião do portão, que decide quem passa e para onde vai.">Maned wolf — the guardian of the gate, who decides who passes and where they go.</dd>
-              </div>
-              <div>
-                <dt class="mono" data-en="posture" data-pt="postura">posture</dt>
-                <dd data-en="Sitting beside a portal, pointing the way. Real colours: golden-red coat, black mane and legs, white throat and tail tip." data-pt="Sentado ao lado de um portal, apontando o caminho. Cores reais: pelagem vermelho-dourada, crina e patas pretas, garganta e ponta da cauda claras.">Sitting beside a portal, pointing the way. Real colours: golden-red coat, black mane and legs, white throat and tail tip.</dd>
-              </div>
-            </dl>
+            <p class="eyebrow"><span class="accent lv">LV.02</span> · <span data-en="the guardian" data-pt="o guardião">the guardian</span></p>
+            <h2 class="h2" id="guardian-title" data-en="Nothing reaches your service without passing the gate." data-pt="Nada chega ao seu serviço sem passar pelo portão.">Nothing reaches your service without passing the gate.</h2>
+            <p class="lead" data-en="Every request stops at the gateway first. A public route goes straight through. A private route needs a credential — and one that arrives without it gets a 401 before your service ever sees it." data-pt="Toda requisição para primeiro no gateway. Rota pública passa direto. Rota privada exige credencial — e quem chega sem ela leva 401 antes de encostar no seu serviço.">Every request stops at the gateway first. A public route goes straight through. A private route needs a credential — and one that arrives without it gets a 401 before your service ever sees it.</p>
+            <p class="guara-why" data-en="Our mascot is the lobo-guará (maned wolf), a Brazilian animal with long legs and big ears: it sees and hears everything that comes to the gate." data-pt="O mascote é o lobo-guará, bicho do Cerrado de pernas compridas e orelhas enormes: vê e ouve tudo o que chega ao portão.">Our mascot is the lobo-guará (maned wolf), a Brazilian animal with long legs and big ears: it sees and hears everything that comes to the gate.</p>
           </div>
+
 
           <div class="window brain-window">
             <div class="window-bar">
               <div class="window-squares" aria-hidden="true"><span></span><span></span><span></span></div>
               <span class="window-title mono">routing-brain.px</span>
-              <span class="sim-badge"><span class="badge-dot" aria-hidden="true"></span><span data-en="neural mesh" data-pt="malha neural">neural mesh</span></span>
+              <span class="sim-badge"><span class="badge-dot" aria-hidden="true"></span><span data-en="visualisation" data-pt="visualização">visualisation</span></span>
             </div>
             <div class="brain-canvas-wrap">
               <canvas id="brain-canvas" width="440" height="180" role="img"
-                      aria-label="Animated pixel neural network shaped like a brain, with coloured pulses travelling between auth, route, limit, cache and sign nodes."
-                      data-aria-en="Animated pixel neural network shaped like a brain, with coloured pulses travelling between auth, route, limit, cache and sign nodes."
-                      data-aria-pt="Rede neural em pixel com formato de cérebro, com pulsos coloridos viajando entre nós de autenticação, rota, limite, cache e assinatura.">Rede neural em pixel com pulsos coloridos.</canvas>
+                      aria-label="Pixel brain made of nodes for auth, route, limit, cache and signature, with coloured pulses travelling between them."
+                      data-aria-en="Pixel brain made of nodes for auth, route, limit, cache and signature, with coloured pulses travelling between them."
+                      data-aria-pt="Cérebro em pixel feito de nós de autenticação, rota, limite, cache e assinatura, com pulsos coloridos viajando entre eles.">Cérebro em pixel com pulsos coloridos.</canvas>
             </div>
             <div class="brain-legend mono">
-              <span><i class="lg lg-violet" aria-hidden="true"></i><span data-en="auth" data-pt="auth">auth</span></span>
+              <span><i class="lg lg-violet" aria-hidden="true"></i><span>auth</span></span>
               <span><i class="lg lg-cyan" aria-hidden="true"></i><span data-en="route" data-pt="rota">route</span></span>
               <span><i class="lg lg-amber" aria-hidden="true"></i><span data-en="limit" data-pt="limite">limit</span></span>
-              <span><i class="lg lg-mint" aria-hidden="true"></i><span data-en="cache" data-pt="cache">cache</span></span>
-              <span><i class="lg lg-coral" aria-hidden="true"></i><span data-en="sign" data-pt="assinatura">sign</span></span>
+              <span><i class="lg lg-mint" aria-hidden="true"></i><span>cache</span></span>
+              <span><i class="lg lg-coral" aria-hidden="true"></i><span data-en="signature" data-pt="assinatura">signature</span></span>
             </div>
-            <p class="brain-caption" data-en="Every request lights up a different path: the brain decides, the wolf guards the gate." data-pt="Cada requisição acende um caminho diferente: o cérebro decide, o lobo guarda o portão.">Every request lights up a different path: the brain decides, the wolf guards the gate.</p>
+            <p class="brain-caption" data-en="Each pulse is a request on its way to a decision: who it is, where it goes, how much it may send, whether it comes from cache, how it leaves signed." data-pt="Cada pulso é uma requisição a caminho de uma decisão: quem é, para onde vai, quanto pode mandar, se sai do cache, como volta assinada.">Each pulse is a request on its way to a decision: who it is, where it goes, how much it may send, whether it comes from cache, how it leaves signed.</p>
           </div>
         </div>
       </div>
@@ -250,7 +256,7 @@
     <section class="section" id="features" aria-labelledby="features-title">
       <div class="wrap">
         <div class="section-head">
-          <p class="eyebrow"><span class="accent">[ 03 ]</span> · <span data-en="features" data-pt="recursos">features</span></p>
+          <p class="eyebrow"><span class="accent lv">LV.03</span> · <span data-en="features" data-pt="recursos">features</span></p>
           <h2 class="h2" id="features-title" data-en="Everything a gateway needs. Nothing you didn't ask for." data-pt="Tudo que um gateway precisa. Nada que você não pediu.">Everything a gateway needs. Nothing you didn't ask for.</h2>
           <p class="lead" data-en="Built for teams that want precise control over traffic without adopting a platform." data-pt="Para times que querem controle preciso do tráfego sem adotar uma plataforma.">Built for teams that want precise control over traffic without adopting a platform.</p>
         </div>
@@ -273,8 +279,8 @@
             <h3 data-en="Balance, retry, eject." data-pt="Balanceie, tente de novo, ejete.">Balance, retry, eject.</h3>
             <p class="card-copy" data-en="Six algorithms, retries with target re-selection, active HTTP checks and passive ejection on failure." data-pt="Seis algoritmos, retries com nova escolha de alvo, checagem ativa HTTP e ejeção passiva em falha.">Six algorithms, retries with target re-selection, active HTTP checks and passive ejection on failure.</p>
             <div class="target-board mono" aria-hidden="true">
-              <div class="target-row"><span class="health-dot is-ok"></span><span>orders-1</span><span class="target-meta">10.0.0.11</span></div>
-              <div class="target-row"><span class="health-dot is-ok"></span><span>orders-2</span><span class="target-meta">10.0.0.12</span></div>
+              <div class="target-row"><span class="health-dot is-ok" data-ping="0"></span><span>orders-1</span><span class="target-meta">10.0.0.11</span></div>
+              <div class="target-row"><span class="health-dot is-ok" data-ping="1"></span><span>orders-2</span><span class="target-meta">10.0.0.12</span></div>
               <div class="target-row is-dim"><span class="health-dot is-off"></span><span>orders-3</span><span class="target-meta">ejected</span></div>
               <div class="target-meta-row"><span>least_connections</span><span>retries: 2</span><span>GET /health · 10s</span></div>
             </div>
@@ -298,8 +304,8 @@
             <h3 data-en="Limits that hold." data-pt="Limites que seguram.">Limits that hold.</h3>
             <p class="card-copy" data-en="Per-route rate limits (local or Redis), concurrency limit, circuit breaker and a global in-flight cap." data-pt="Rate limit por rota (local ou Redis), limite de concorrência, circuit breaker e teto global de requisições em voo.">Per-route rate limits (local or Redis), concurrency limit, circuit breaker and a global in-flight cap.</p>
             <div class="limit-board mono" aria-hidden="true">
-              <div class="limit-head"><span>rate-limit</span><span>59 / 60</span></div>
-              <div class="limit-bar"><span class="limit-fill"></span></div>
+              <div class="limit-head"><span>rate-limit · 60/min</span><span id="limit-count">59 / 60</span></div>
+              <div class="limit-bar" id="limit-bar"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
               <div class="chip-cloud">
                 <span>concurrency-limit</span><span>circuit-breaker</span><span>max_in_flight</span>
               </div>
@@ -342,7 +348,7 @@
     <section class="section" id="config" aria-labelledby="config-title">
       <div class="wrap config-grid">
         <div class="config-copy">
-          <p class="eyebrow"><span class="accent">[ 04 ]</span> · <span data-en="configuration" data-pt="configuração">configuration</span></p>
+          <p class="eyebrow"><span class="accent lv">LV.04</span> · <span data-en="configuration" data-pt="configuração">configuration</span></p>
           <h2 class="h2" id="config-title" data-en="The whole gateway lives in one file." data-pt="O gateway inteiro mora em um arquivo.">The whole gateway lives in one file.</h2>
           <p class="lead" data-en="Describe upstreams, services, routes, consumers and plugins as YAML or JSON. Validate, hot-swap and persist atomically — or run ephemeral with -persist=false." data-pt="Descreva upstreams, serviços, rotas, consumidores e plugins em YAML ou JSON. Valide, troque a quente e grave atomicamente — ou rode efêmero com -persist=false.">Describe upstreams, services, routes, consumers and plugins as YAML or JSON. Validate, hot-swap and persist atomically — or run ephemeral with -persist=false.</p>
           <ul class="check-list">
@@ -428,9 +434,31 @@
     <section class="section" id="plugins" aria-labelledby="plugins-title">
       <div class="wrap">
         <div class="section-head">
-          <p class="eyebrow"><span class="accent">[ 05 ]</span> · <span data-en="plugins" data-pt="plugins">plugins</span></p>
+          <p class="eyebrow"><span class="accent lv">LV.05</span> · <span data-en="plugins" data-pt="plugins">plugins</span></p>
           <h2 class="h2" id="plugins-title" data-en="15 plugins. One execution order." data-pt="15 plugins. Uma ordem de execução.">15 plugins. One execution order.</h2>
-          <p class="lead" data-en="Attach plugins globally, per service, per route or per consumer. Request hooks run by priority; response hooks unwind in reverse." data-pt="Anexe plugins no global, por serviço, por rota ou por consumidor. Hooks de requisição rodam por prioridade; hooks de resposta desenrolam em ordem reversa.">Attach plugins globally, per service, per route or per consumer. Request hooks run by priority; response hooks unwind in reverse.</p>
+          <p class="lead" data-en="Attach plugins globally, per service, per route or per consumer. They always run in the same priority order, on the way in and on the way out — so a field is redacted before the response is encrypted, and encrypted before it is signed." data-pt="Anexe plugins no global, por serviço, por rota ou por consumidor. Eles rodam sempre na mesma ordem de prioridade, na ida e na volta — então um campo é mascarado antes de a resposta ser criptografada, e criptografado antes de ser assinado.">Attach plugins globally, per service, per route or per consumer. They always run in the same priority order, on the way in and on the way out — so a field is redacted before the response is encrypted, and encrypted before it is signed.</p>
+        </div>
+
+        <div class="pipeline-wrap">
+          <p class="mono-label" data-en="execution order · priority from the source code" data-pt="ordem de execução · prioridade tirada do código">execution order · priority from the source code</p>
+          <ol class="pipeline mono" id="pipeline">
+            <li data-plugin="request-id"><span class="pipe-prio">1</span>request-id</li>
+            <li data-plugin="cors"><span class="pipe-prio">10</span>cors</li>
+            <li data-plugin="ip-acl"><span class="pipe-prio">20</span>ip-acl</li>
+            <li data-plugin="key-auth"><span class="pipe-prio">30</span>key-auth</li>
+            <li data-plugin="basic-auth"><span class="pipe-prio">31</span>basic-auth</li>
+            <li data-plugin="jwt"><span class="pipe-prio">32</span>jwt</li>
+            <li data-plugin="hmac-auth"><span class="pipe-prio">33</span>hmac-auth</li>
+            <li data-plugin="mtls-auth"><span class="pipe-prio">34</span>mtls-auth</li>
+            <li data-plugin="rate-limit"><span class="pipe-prio">40</span>rate-limit</li>
+            <li data-plugin="concurrency-limit"><span class="pipe-prio">42</span>concurrency-limit</li>
+            <li data-plugin="circuit-breaker"><span class="pipe-prio">50</span>circuit-breaker</li>
+            <li data-plugin="cache"><span class="pipe-prio">60</span>cache</li>
+            <li class="pipe-upstream" data-en="upstream" data-pt="upstream">upstream</li>
+            <li data-plugin="response-redact"><span class="pipe-prio">88</span>response-redact</li>
+            <li data-plugin="response-encryption"><span class="pipe-prio">92</span>response-encryption</li>
+            <li data-plugin="response-signature"><span class="pipe-prio">94</span>response-signature</li>
+          </ol>
         </div>
 
         <div class="plugins-layout">
@@ -495,7 +523,7 @@
     <section class="section" id="console" aria-labelledby="console-title">
       <div class="wrap">
         <div class="section-head center">
-          <p class="eyebrow"><span class="accent">[ 06 ]</span> · <span data-en="console" data-pt="console">console</span></p>
+          <p class="eyebrow"><span class="accent lv">LV.06</span> · <span data-en="console" data-pt="console">console</span></p>
           <h2 class="h2" id="console-title" data-en="A console that ships inside the binary." data-pt="Um console que já vem dentro do binário.">A console that ships inside the binary.</h2>
           <p class="lead" data-en="No separate frontend to build or host. Open :8001, paste the admin token and operate routes, services, consumers, telemetry and topology from the same process that serves traffic." data-pt="Nenhum frontend separado para buildar ou hospedar. Abra a :8001, cole o token administrativo e opere rotas, serviços, consumidores, telemetria e topologia no mesmo processo que atende o tráfego.">No separate frontend to build or host. Open :8001, paste the admin token and operate routes, services, consumers, telemetry and topology from the same process that serves traffic.</p>
         </div>
@@ -541,46 +569,37 @@
     <!-- ============================== INSTALL ============================== -->
     <section class="section section-install" id="install" aria-labelledby="install-title">
       <div class="wrap install-wrap">
-        <p class="eyebrow center"><span class="accent">[ 07 ]</span> · <span data-en="get started" data-pt="começar">get started</span></p>
+        <p class="eyebrow center"><span class="accent lv">LV.07</span> · <span data-en="get started" data-pt="começar">get started</span></p>
         <h2 class="h2 center" id="install-title" data-en="From zero to the first request." data-pt="Do zero à primeira requisição.">From zero to the first request.</h2>
-        <p class="lead center" data-en="One binary, one YAML file, no account." data-pt="Um binário, um YAML, nenhuma conta.">One binary, one YAML file, no account.</p>
+        <p class="lead center" data-en="Clone, start, call. No account, no sign-up." data-pt="Clone, suba e chame. Sem conta, sem cadastro.">Clone, start, call. No account, no sign-up.</p>
 
         <div class="guara-guide" aria-hidden="true">
-          <img src="./assets/guara-point.svg" width="344" height="264" alt="">
+          <img src="./assets/guara-point.svg" width="272" height="304" alt="">
           <span class="guara-bubble mono"><span data-en="this way" data-pt="por aqui">this way</span> <span aria-hidden="true">▸</span></span>
         </div>
 
         <div class="window install-window">
           <div class="window-bar code-bar">
             <div class="tabs" role="tablist" aria-label="Install options" data-aria-en="Install options" data-aria-pt="Formas de instalar">
-              <button class="tab is-active" type="button" role="tab" id="inst-tab-docker" aria-selected="true" aria-controls="inst-panel-docker" data-tab="inst-docker">docker</button>
+              <button class="tab is-active" type="button" role="tab" id="inst-tab-compose" aria-selected="true" aria-controls="inst-panel-compose" data-tab="inst-compose">docker compose</button>
               <button class="tab" type="button" role="tab" id="inst-tab-go" aria-selected="false" aria-controls="inst-panel-go" data-tab="inst-go" tabindex="-1"><span data-en="from source" data-pt="do código">from source</span></button>
-              <button class="tab" type="button" role="tab" id="inst-tab-bin" aria-selected="false" aria-controls="inst-panel-bin" data-tab="inst-bin" tabindex="-1"><span data-en="binary" data-pt="binário">binary</span></button>
             </div>
             <button class="copy-btn" type="button" data-copy-active="install" aria-label="Copy command" data-aria-en="Copy command" data-aria-pt="Copiar comando">
               <span class="copy-icon" aria-hidden="true">⧉</span><span class="copy-text" data-en="copy" data-pt="copiar">copy</span>
             </button>
           </div>
-          <div class="tab-panel install-panel" id="inst-panel-docker" role="tabpanel" aria-labelledby="inst-tab-docker">
-<pre><code>docker run --rm \
-  -p 8080:8080 -p 8001:8001 \
-  -e OLHY_ADMIN_TOKEN="change-this-token" \
-  -v olhy-gateway-data:/data \
-  ghcr.io/olhy-services/olhy-gateway:latest</code></pre>
-            <p class="code-note" data-en="Image on GHCR for linux/amd64 and linux/arm64. The volume holds gateway.yaml and telemetry." data-pt="Imagem no GHCR para linux/amd64 e linux/arm64. O volume guarda gateway.yaml e a telemetria.">Image on GHCR for linux/amd64 and linux/arm64. The volume holds gateway.yaml and telemetry.</p>
+          <div class="tab-panel install-panel" id="inst-panel-compose" role="tabpanel" aria-labelledby="inst-tab-compose">
+<pre><code>git clone https://github.com/olhy-services/olhy-gateway.git
+cd olhy-gateway
+OLHY_ADMIN_TOKEN="change-this-token" docker compose up --build</code></pre>
+            <p class="code-note" data-en="Builds the image and starts the gateway with a demo upstream (traefik/whoami). The gateway-data volume holds gateway.yaml and telemetry." data-pt="Constrói a imagem e sobe o gateway com um upstream de demonstração (traefik/whoami). O volume gateway-data guarda o gateway.yaml e a telemetria.">Builds the image and starts the gateway with a demo upstream (traefik/whoami). The gateway-data volume holds gateway.yaml and telemetry.</p>
           </div>
           <div class="tab-panel install-panel" id="inst-panel-go" role="tabpanel" aria-labelledby="inst-tab-go" hidden>
 <pre><code>git clone https://github.com/olhy-services/olhy-gateway.git
 cd olhy-gateway
 cp config/gateway.example.yaml config/gateway.yaml
-OLHY_ADMIN_TOKEN="change-this-token" go run ./cmd/gateway</code></pre>
-            <p class="code-note" data-en="Requires Go 1.26+. Edit config/gateway.yaml to point at your own upstream." data-pt="Requer Go 1.26+. Edite config/gateway.yaml para apontar para o seu upstream.">Requires Go 1.26+. Edit config/gateway.yaml to point at your own upstream.</p>
-          </div>
-          <div class="tab-panel install-panel" id="inst-panel-bin" role="tabpanel" aria-labelledby="inst-tab-bin" hidden>
-<pre><code>tar -xzf olhy-gateway_*_linux_amd64.tar.gz
-sudo install -m 0755 olhy-gateway olhyctl /usr/local/bin/
-olhy-gateway -version</code></pre>
-            <p class="code-note" data-en="Download the archive for your OS and architecture from the releases page. Every archive ships an SBOM, checksums and build provenance." data-pt="Baixe o pacote do seu sistema e arquitetura na página de releases. Cada pacote inclui SBOM, checksums e proveniência de build.">Download the archive for your OS and architecture from the releases page. Every archive ships an SBOM, checksums and build provenance.</p>
+OLHY_ADMIN_TOKEN="change-this-token" go run ./cmd/gateway -config config/gateway.yaml</code></pre>
+            <p class="code-note" data-en="Requires Go 1.26+. The example points at 127.0.0.1:9000 — edit config/gateway.yaml to use your own service." data-pt="Requer Go 1.26+. O exemplo aponta para 127.0.0.1:9000 — edite o config/gateway.yaml para usar o seu serviço.">Requires Go 1.26+. The example points at 127.0.0.1:9000 — edit config/gateway.yaml to use your own service.</p>
           </div>
         </div>
 
@@ -590,19 +609,29 @@ olhy-gateway -version</code></pre>
           <span><i class="port-dot" aria-hidden="true"></i>metrics <b>/metrics</b></span>
         </div>
 
-        <div class="quick-test mono">
-          <span class="quick-label" data-en="first request" data-pt="primeira requisição">first request</span>
-          <code>curl http://localhost:8080/public/</code>
-          <button class="copy-btn copy-inline" type="button" data-copy-text="curl http://localhost:8080/public/" aria-label="Copy curl command" data-aria-en="Copy curl command" data-aria-pt="Copiar comando curl">
-            <span class="copy-icon" aria-hidden="true">⧉</span><span class="copy-text" data-en="copy" data-pt="copiar">copy</span>
-          </button>
+        <div class="quick-tests">
+          <p class="mono-label" data-en="first requests · with docker compose" data-pt="primeiras requisições · com docker compose">first requests · with docker compose</p>
+          <div class="quick-test mono">
+            <span class="quick-label" data-en="public" data-pt="pública">public</span>
+            <code>curl http://localhost:8080/public/</code>
+            <button class="copy-btn copy-inline" type="button" data-copy-text="curl http://localhost:8080/public/" aria-label="Copy curl command" data-aria-en="Copy curl command" data-aria-pt="Copiar comando curl">
+              <span class="copy-icon" aria-hidden="true">⧉</span><span class="copy-text" data-en="copy" data-pt="copiar">copy</span>
+            </button>
+          </div>
+          <div class="quick-test mono">
+            <span class="quick-label" data-en="private" data-pt="privada">private</span>
+            <code>curl -H "X-API-Key: demo-key-change-me" http://localhost:8080/api/</code>
+            <button class="copy-btn copy-inline" type="button" data-copy-text='curl -H "X-API-Key: demo-key-change-me" http://localhost:8080/api/' aria-label="Copy curl command" data-aria-en="Copy curl command" data-aria-pt="Copiar comando curl">
+              <span class="copy-icon" aria-hidden="true">⧉</span><span class="copy-text" data-en="copy" data-pt="copiar">copy</span>
+            </button>
+          </div>
         </div>
 
         <div class="install-actions">
           <a class="btn btn-primary" href="https://github.com/olhy-services/olhy-gateway" target="_blank" rel="noopener"><span data-en="View on GitHub" data-pt="Ver no GitHub">View on GitHub</span><span class="btn-glyph" aria-hidden="true">↗</span></a>
-          <a class="btn btn-ghost" href="https://github.com/olhy-services/olhy-gateway/releases" target="_blank" rel="noopener"><span data-en="Download a release" data-pt="Baixar um release">Download a release</span><span class="btn-glyph" aria-hidden="true">↗</span></a>
+          <a class="btn btn-ghost" href="https://github.com/olhy-services/olhy-gateway/blob/main/README.md" target="_blank" rel="noopener"><span data-en="Read the docs" data-pt="Ler a documentação">Read the docs</span><span class="btn-glyph" aria-hidden="true">↗</span></a>
         </div>
-        <p class="status-note" data-en-html="<strong>Status:</strong> pre-1.0 and under active development. Configuration and the admin API may change between releases." data-pt-html="<strong>Status:</strong> pré-1.0 e em desenvolvimento ativo. A configuração e a API admin podem mudar entre versões."><strong>Status:</strong> pre-1.0 and under active development. Configuration and the admin API may change between releases.</p>
+        <p class="status-note" data-en-html="<strong>Status:</strong> pre-1.0, no tagged release yet. Configuration and the admin API may still change." data-pt-html="<strong>Status:</strong> pré-1.0, ainda sem versão publicada. A configuração e a API admin ainda podem mudar."><strong>Status:</strong> pre-1.0, no tagged release yet. Configuration and the admin API may still change.</p>
         <p class="sr-only" id="copy-status" aria-live="polite"></p>
       </div>
     </section>
@@ -611,18 +640,17 @@ olhy-gateway -version</code></pre>
   <footer class="site-footer">
     <div class="wrap footer-top">
       <div class="footer-brand">
+        <canvas class="footer-guard" id="footer-guard" width="136" height="152" aria-hidden="true"></canvas>
         <a class="brand" href="#top" aria-label="Olhy Gateway — top" data-aria-en="Olhy Gateway — back to top" data-aria-pt="Olhy Gateway — voltar ao topo">
-          <img class="logo-mark" src="./assets/icon.svg" width="26" height="26" alt="">
           <span class="brand-word">olhy<span class="brand-accent">.gateway</span></span>
         </a>
         <p data-en="Open source API gateway in Go. One binary in front of your API." data-pt="Gateway de APIs open source em Go. Um binário na frente da sua API.">Open source API gateway in Go. One binary in front of your API.</p>
-        <p class="footer-mono mono">MIT · Go 1.26+ · linux · macOS · windows</p>
+        <p class="footer-mono mono">MIT · Go 1.26+</p>
       </div>
       <div class="footer-cols">
         <div class="footer-col">
           <p class="footer-col-title mono" data-en="project" data-pt="projeto">project</p>
           <a href="https://github.com/olhy-services/olhy-gateway" target="_blank" rel="noopener">GitHub <span aria-hidden="true">↗</span></a>
-          <a href="https://github.com/olhy-services/olhy-gateway/releases" target="_blank" rel="noopener"><span data-en="Releases" data-pt="Releases">Releases</span> <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/olhy-services/olhy-gateway/blob/main/config/gateway.example.yaml" target="_blank" rel="noopener"><span data-en="Config reference" data-pt="Referência de config">Config reference</span> <span aria-hidden="true">↗</span></a>
         </div>
         <div class="footer-col">
@@ -639,7 +667,6 @@ olhy-gateway -version</code></pre>
         </div>
       </div>
     </div>
-    <div class="footer-giant" aria-hidden="true">GATEWAY</div>
     <div class="wrap footer-bottom mono">
       <span>MIT License · Olhy Gateway</span>
       <a href="#top"><span data-en="Back to top" data-pt="Voltar ao topo">Back to top</span> <span aria-hidden="true">↑</span></a>

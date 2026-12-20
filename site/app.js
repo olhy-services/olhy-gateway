@@ -67,7 +67,6 @@
 
     try { localStorage.setItem(LANG_KEY, lang); } catch (_) { /* ignore */ }
 
-    renderTicker();
     if (simApi) simApi.refresh();
     if (guardianApi) guardianApi.refresh();
     if (pluginApi) pluginApi.refresh();
@@ -86,53 +85,6 @@
         window.history.replaceState(null, "", url);
       } catch (_) { /* ignore */ }
     }
-  }
-
-  /* ---------------------------------- Ticker -------------------------------- */
-
-  const TICKER = {
-    en: [
-      "single Go binary",
-      "regex routes",
-      "key-auth",
-      "jwt + jwks",
-      "hmac in / out",
-      "rate-limit in redis",
-      "circuit breaker",
-      "cache with ttl",
-      "rsa-oaep + aes-256-gcm",
-      "json redaction",
-      "hot reload",
-      "prometheus metrics",
-      "jsonl telemetry",
-      "embedded console",
-      "MIT license",
-    ],
-    pt: [
-      "binário Go único",
-      "rotas com regex",
-      "key-auth",
-      "jwt + jwks",
-      "hmac entrada / saída",
-      "rate-limit no redis",
-      "circuit breaker",
-      "cache com ttl",
-      "rsa-oaep + aes-256-gcm",
-      "redação de json",
-      "hot reload",
-      "métricas prometheus",
-      "telemetria jsonl",
-      "console embutido",
-      "licença MIT",
-    ],
-  };
-
-  function renderTicker() {
-    const track = $("#ticker-track");
-    if (!track) return;
-    const items = TICKER[currentLang] || TICKER.en;
-    const group = `<div class="ticker-group">${items.map((item) => `<span class="ticker-item">${escapeHtml(item)}</span>`).join("")}</div>`;
-    track.innerHTML = group + group;
   }
 
   /* ---------------------------------- Menu ---------------------------------- */
@@ -375,9 +327,9 @@
         ],
       },
       chain: [
-        { name: "request-id" },
-        { name: "rate-limit", note: "120/m · ip" },
-        { name: "catalog-1", note: "upstream", colored: true },
+        { name: "request-id", phase: "req" },
+        { name: "rate-limit", note: "120/m · ip", phase: "req" },
+        { name: "catalog-1", note: "upstream", colored: true, phase: "up" },
       ],
     },
     private: {
@@ -410,11 +362,11 @@
         ],
       },
       chain: [
-        { name: "key-auth", note: "mobile-app" },
-        { name: "rate-limit", note: "consumer" },
-        { name: "response-redact", note: "mask" },
-        { name: "response-signature", note: "hmac" },
-        { name: "orders-1", note: "upstream", colored: true },
+        { name: "key-auth", note: "mobile-app", phase: "req" },
+        { name: "rate-limit", note: "consumer", phase: "req" },
+        { name: "orders-1", note: "upstream", colored: true, phase: "up" },
+        { name: "response-redact", note: "mask", phase: "res" },
+        { name: "response-signature", note: "hmac", phase: "res" },
       ],
     },
     limit: {
@@ -447,10 +399,10 @@
         ],
       },
       chain: [
-        { name: "request-id" },
-        { name: "key-auth", note: "mobile-app" },
-        { name: "rate-limit", note: "61/60", colored: true },
-        { name: "429", note: "blocked", colored: true },
+        { name: "request-id", phase: "req" },
+        { name: "key-auth", note: "mobile-app", phase: "req" },
+        { name: "rate-limit", note: "61/60", colored: true, phase: "req", fail: true },
+        { name: "429", note: "blocked", colored: true, phase: "stop" },
       ],
     },
     signed: {
@@ -481,9 +433,9 @@
         ],
       },
       chain: [
-        { name: "request-id" },
-        { name: "hmac-auth", note: "verify · body" },
-        { name: "ledger-1", note: "upstream", colored: true },
+        { name: "request-id", phase: "req" },
+        { name: "hmac-auth", note: "verify · body", phase: "req" },
+        { name: "ledger-1", note: "upstream", colored: true, phase: "up" },
       ],
     },
   };
@@ -492,104 +444,37 @@
   const CLIENTS = ["web", "mobile", "billing"];
   const UPSTREAMS = ["catalog", "orders", "ledger"];
 
-  // Pixel-art maned wolf beside the portal (64 × 40 cells; water is drawn live).
-  const GUARA_SCENE = [
-    "................................................................",
-    "................................................................",
-    "..................................................gg............",
-    "................................................cccccccc........",
-    "..............................................CCCCCCCCCCCC......",
-    "............................................CcppppppppppppcC....",
-    "...........................................CcppppppppppppppcC...",
-    "......................KK....KK.............CcDppppppppppppDcC...",
-    ".....................KRK...KRK.............CcDpppppPPpppppDcC...",
-    ".....................KrRK.KrRK.............CcDpppppPPpppppDcC...",
-    "....................KRrRK.KRrRK............CcDpppCpPPpppppDcC...",
-    "....................KRRrK.KRrRK............CcDpppppPPpppppDcC...",
-    "....................KRRrRKKRrRRK...........CcDpDpppPPpgpppDcC...",
-    "....................KRRrRRRRrRRK...........CcDpppppPPpppppDcC...",
-    "...................KRRrRRRRRRrRRK..........CcDpppppPPpppppDcC...",
-    "...................KRRRRRRRRRRRRRK.........CcDpppppPPppgppDcC...",
-    "...................KRRKKRRRRRRRRRRK........CcDppDppPPpppppDcC...",
-    "..................KKRRKRERRRRRKEKrRK.......CcDpppppPPpppppDcC...",
-    "..................KKRRRKKRRRRRKkKRRK.......CcDpppppPPpppCpDcC...",
-    "..................KKRRRRRRRWWWRRKKKK.......CcDpppppPPpppppDcC...",
-    "..................KKRRRRRRWWWWWWRRRNN......CCDpppppPPpCpppDcC...",
-    ".................KKKKRRRWWWWWWWWWRwRNNN....CCDpppgpPPpppppDcC...",
-    ".................KKKKRRWWWWWWWwWWKKwKN.....CcDpppppPPpppppDcC...",
-    "................KKKKKKKWWWWWWWWWWWWKKK.....CcDpppppPPpppppDcC...",
-    "...............RKKkKKKKKkwWWWWWWWWWWK......CcDpppppPPppDppDcC...",
-    ".............RrRKKKkKRRwwWWWWWWWWW...RRRRRKKcDpppppPPpppppDcC...",
-    "...........RrRRRRKKKKRwwwWWWWWWWRRRRRRRRRRKKcDpppppPPpppppDcC...",
-    "..........RrRRRRRRKKKRwWWWWWWWWRRRRRR......CcDpppppPPpppppDcC...",
-    ".........RrRRRRRRRRRRRwwWWwWWWWRRR.........CcDpDpppPPpppppDcC...",
-    "........RrRRRRRRRRRRRRwwWWWWWWWWW..........CcDpppppPPpppCpDcC...",
-    "......RRRrRRRRRRRRRRRRwwwwWWWWWW...........CcDppppgPPTppppDcC...",
-    "....RRRRRRRRRRRRRRRRRRRwwwWWWWWRRRR........CcDppppTPPTppppDcC...",
-    "..RRRRRRRRRRRRRRRRRRRRRwwwwwWW.RRRR........CcDppppTPPTppppDcC...",
-    ".WWRRRRRRRRRRRRRRRRRRRRR.RRRR..RRRR........CcDppppDPPDppppDcC...",
-    ".WWRRRRRRRRRRRRRRRRRRRRR.KKKK..KKKK........CcDppppTPPTppppDcC...",
-    "..WWRRRRRRRdRRRRRRRRRRRR.KKKK..KKKK........CcDpppDPPPPDpppDcC...",
-    "....RRRRRRRRRdKKKKKKKKKK.KKKK..KKKK........CcDppppTPPTppppDcC...",
-    "......RRRRRRRR.KKKKKKKKKKKKKK..KKKK........CcDppDPTPPTPDppDcC...",
-    "......k........KKKKKKKKKKKKKKKKKKKKKK.g....CcDppppTPPTppppDcCk..",
-    "YYYYYYYYYkYYYYYYYYYyYYYYYYYyYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY",
-  ];
-
-  const GUARA_COLORS = {
-    p: "#0C2028", P: "#123440", T: "#1D5262", D: "#1D4E5D",
-    c: "#3E93A5", C: "#7CE7FF", g: "#3DDC97",
-    R: "#D9772F", r: "#F0A050", d: "#A8501D",
-    K: "#1B1411", k: "#3A2A1F", W: "#F4E4C5", w: "#C7AE88",
-    E: "#FFD04A", N: "#120D0B", Y: "#3B2A1E", y: "#241C15",
-  };
-
   const GUARDIAN_ROUTES = {
     public: {
       color: "#7CE7FF",
       allowed: true,
-      status: {
-        en: "200 OK · public boat sails through the portal",
-        pt: "200 OK · barco público navega pelo portal",
-      },
+      key: false,
+      status: { en: "200 OK · public route, the gate opens", pt: "200 OK · rota pública, a cancela abre" },
+      log: { method: "GET", path: "/public/", note: { en: "public", pt: "pública" }, code: "200" },
     },
     key: {
       color: "#C9B8FF",
       allowed: true,
-      status: {
-        en: "200 OK · key checked, boat passes",
-        pt: "200 OK · chave conferida, barco passa",
-      },
+      key: true,
+      status: { en: "200 OK · key-auth found consumer mobile-app", pt: "200 OK · key-auth reconheceu o consumidor mobile-app" },
+      log: { method: "GET", path: "/api/", note: { en: "X-API-Key ✓", pt: "X-API-Key ✓" }, code: "200" },
     },
     denied: {
       color: "#FF8B5E",
       allowed: false,
-      status: {
-        en: "401 · no key, blocked at the gate",
-        pt: "401 · sem chave, barrado no portão",
-      },
+      key: false,
+      status: { en: "401 Unauthorized · no key, the gate stays shut", pt: "401 Unauthorized · sem chave, a cancela não abre" },
+      log: { method: "GET", path: "/api/", note: { en: "no key", pt: "sem chave" }, code: "401" },
     },
   };
 
-  const BOAT_PIXELS = ["..SSS...", ".SSSSS..", "HHHHHHHH", ".KKKKKK."];
-  const BOAT_HULL = { S: "sail", H: "#E9D7B4", K: "#1B1411" };
+  const PACKET_PIXELS = ["CCCCCC", "CKCCKC", "CCKKCC", "CCCCCC"];
+  const KEY_PIXELS = ["EE....", "EEEEEE", "EE..E."];
 
   function hexToRgba(hex, alpha) {
     const clean = hex.replace("#", "");
     const n = parseInt(clean, 16);
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-  }
-
-  function cubicPoint(path, t) {
-    const u = 1 - t;
-    const a = u * u * u;
-    const b = 3 * u * u * t;
-    const c = 3 * u * t * t;
-    const d = t * t * t;
-    return {
-      x: a * path.p0.x + b * path.c1.x + c * path.c2.x + d * path.p3.x,
-      y: a * path.p0.y + b * path.c1.y + c * path.c2.y + d * path.p3.y,
-    };
   }
 
   function initSimulator() {
@@ -612,10 +497,10 @@
     let manual = false;
     let visible = true;
     let paused = false;
-    let progress = 0.36;
+    let progress = 0.95;
 
-    const AUTO_MS = 7200;
-    const LOOP_MS = 4200;
+    const LOOP_MS = 5200;
+    const AUTO_MS = LOOP_MS * 2;
     const MONO = "'Geist Mono', ui-monospace, monospace";
 
     function measure() {
@@ -637,9 +522,10 @@
       const rightX = width - leftX - nodeW;
       const topY = compact ? 40 : 46;
       const bottom = 20;
-      const gap = (height - topY - bottom - nodeH) / 2;
-      const cx = width / 2;
-      const cy = height * 0.54;
+      const gap = Math.round((height - topY - bottom - nodeH) / 2);
+      const cx = Math.round(width / 2);
+      // The middle row lines up exactly with the gateway, so its path is straight.
+      const cy = topY + gap + Math.round(nodeH / 2);
       return {
         compact, nodeW, nodeH, centerW, centerH, leftX, rightX, topY, cx, cy,
         gx: cx - centerW / 2,
@@ -653,7 +539,7 @@
       const sx = L.leftX + L.nodeW;
       const sy = L.rowCenter(i);
       const ex = L.gx;
-      const ey = L.cy - L.centerH / 2 + ((i + 1) * L.centerH) / 4;
+      const ey = L.cy + (i - 1) * Math.round(L.centerH / 4);
       const midX = Math.round((sx + ex) / 2);
       return [
         { x: Math.round(sx), y: Math.round(sy) },
@@ -665,7 +551,7 @@
 
     function upstreamEdge(L, j) {
       const sx = L.gx + L.centerW;
-      const sy = L.cy - L.centerH / 2 + ((j + 1) * L.centerH) / 4;
+      const sy = L.cy + (j - 1) * Math.round(L.centerH / 4);
       const ex = L.rightX;
       const ey = L.rowCenter(j);
       const midX = Math.round((sx + ex) / 2);
@@ -677,20 +563,20 @@
       ];
     }
 
+    // Paths are axis-aligned, so they are drawn as whole-pixel rectangles (crisp, no blur).
     function strokePath(points, color, lineWidth, alpha) {
+      const w = Math.max(1, Math.round(lineWidth));
+      const off = Math.floor(w / 2);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = lineWidth;
-      ctx.lineJoin = "miter";
-      ctx.beginPath();
-      points.forEach((pt, index) => {
-        const x = pt.x + 0.5;
-        const y = pt.y + 0.5;
-        if (index === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
+      ctx.fillStyle = color;
+      for (let i = 1; i < points.length; i += 1) {
+        const a = points[i - 1];
+        const b = points[i];
+        const x = Math.round(Math.min(a.x, b.x)) - off;
+        const y = Math.round(Math.min(a.y, b.y)) - off;
+        ctx.fillRect(x, y, Math.round(Math.abs(b.x - a.x)) + w, Math.round(Math.abs(b.y - a.y)) + w);
+      }
       ctx.restore();
     }
 
@@ -738,64 +624,67 @@
       ctx.restore();
     }
 
-    const BOAT_SPRITE = ["..SSS...", ".SSSSS..", "HHHHHHHH", ".KKKKKK."];
-    const BOAT_COLORS = { H: "#E9D7B4", K: "#1B1411" };
-
-    function drawBoat(points, t, sailColor, flip, unit, alpha) {
-      if (t < 0 || t > 1) return;
-      const pos = pathPoint(points, t);
-      ctx.save();
-      // wake pixels behind the boat
-      const behind = Math.max(0, Math.min(1, t + (flip ? 0.07 : -0.07)));
-      if (behind !== t) {
-        const bp = pathPoint(points, behind);
-        ctx.globalAlpha = alpha * 0.4;
-        ctx.fillStyle = sailColor;
-        ctx.fillRect(Math.round(bp.x / unit) * unit, Math.round((bp.y + 5) / unit) * unit, unit, unit);
+    // Split a polyline at fraction t (by length): returns the travelled part.
+    function pathSlice(points, t) {
+      const end = pathPoint(points, t);
+      const out = [points[0]];
+      let total = 0;
+      const lens = [];
+      for (let i = 1; i < points.length; i += 1) {
+        const len = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+        lens.push(len);
+        total += len;
       }
-      ctx.globalAlpha = alpha;
-      const ox = Math.round((pos.x - (BOAT_SPRITE[0].length * unit) / 2) / unit) * unit;
-      const oy = Math.round((pos.y - unit * 1.6) / unit) * unit;
-      BOAT_SPRITE.forEach((row, ry) => {
-        for (let rx = 0; rx < row.length; rx += 1) {
-          const ch = row[rx];
-          if (ch === ".") continue;
-          ctx.fillStyle = ch === "S" ? sailColor : BOAT_COLORS[ch];
-          const col = flip ? row.length - 1 - rx : rx;
-          ctx.fillRect(ox + col * unit, oy + ry * unit, unit, unit);
-        }
-      });
+      let distance = Math.max(0, Math.min(1, t)) * total;
+      for (let i = 0; i < lens.length; i += 1) {
+        if (distance <= lens[i]) break;
+        distance -= lens[i];
+        out.push(points[i + 1]);
+      }
+      out.push(end);
+      return out;
+    }
+
+    // A request is a pixel packet with a short trail that follows the path corners.
+    function drawPacket(points, t, color, unit) {
+      if (t < 0 || t > 1) return;
+      ctx.save();
+      const total = points.reduce((sum, pt, i) => (i ? sum + Math.hypot(pt.x - points[i - 1].x, pt.y - points[i - 1].y) : 0), 0) || 1;
+      for (let k = 3; k >= 1; k -= 1) {
+        const back = t - (k * unit * 2.2) / total;
+        if (back < 0) continue;
+        const bp = pathPoint(points, back);
+        ctx.globalAlpha = 0.2 * (4 - k);
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(bp.x) - Math.floor(unit / 2), Math.round(bp.y) - Math.floor(unit / 2), unit, unit);
+      }
+      const pos = pathPoint(points, t);
+      const size = unit * 2;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#0B0B0E";
+      ctx.fillRect(Math.round(pos.x) - size / 2 - 1, Math.round(pos.y) - size / 2 - 1, size + 2, size + 2);
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(pos.x) - size / 2, Math.round(pos.y) - size / 2, size, size);
       ctx.restore();
     }
 
     function drawBurst(x, y, color) {
-      const pattern = ["X.....X", ".X...X.", "..X.X..", "...X...", "..X.X..", ".X...X.", "X.....X"];
+      const pattern = ["X...X", ".X.X.", "..X..", ".X.X.", "X...X"];
       const cell = 2;
       ctx.save();
       ctx.fillStyle = color;
       pattern.forEach((row, ry) => {
         for (let rx = 0; rx < row.length; rx += 1) {
           if (row[rx] === "X") {
-            ctx.fillRect(Math.round(x + (rx - 3) * cell), Math.round(y + (ry - 3) * cell), cell, cell);
+            ctx.fillRect(Math.round(x + (rx - 2) * cell), Math.round(y + (ry - 2) * cell), cell, cell);
           }
         }
       });
       ctx.restore();
     }
 
-    function drawWaves(p) {
-      const drift = Math.floor(p * 40);
-      for (let row = 0; row < 2; row += 1) {
-        const y = height - 5 + row * 3;
-        ctx.fillStyle = row ? "rgba(124,231,255,.10)" : "rgba(124,231,255,.16)";
-        for (let i = 0; i < 12; i += 1) {
-          const span = width + 24;
-          const x = (((i * 53 + row * 29 - drift * (row ? -1 : 1)) % span) + span) % span - 12;
-          ctx.fillRect(Math.round(x), y, 7, 1);
-          ctx.fillRect(Math.round(x) + 2, y + 1, 3, 1);
-        }
-      }
-    }
+    const span = (p, a, b) => Math.max(0, Math.min(1, (p - a) / (b - a)));
+    const OK = "#3DDC97";
 
     function draw(p) {
       if (!width || !height) return;
@@ -804,11 +693,8 @@
 
       const sc = SCENARIOS[current];
       const L = layoutBox();
-      const activeUpstream = sc.upstream;
       const blocked = sc.blocked;
-
-      // Animated pixel water strip under the traffic.
-      drawWaves(p);
+      const unit = L.compact ? 2 : 3;
 
       // Column headings.
       ctx.font = `9.5px ${MONO}`;
@@ -822,48 +708,53 @@
       ctx.fillText("UPSTREAMS", L.rightX + L.nodeW, 20);
 
       // Base connections, drawn as stepped pixel traces.
-      for (let i = 0; i < CLIENTS.length; i += 1) {
-        strokePath(clientEdge(L, i), "#FFFFFF", 1, 0.075);
-      }
-      for (let j = 0; j < UPSTREAMS.length; j += 1) {
-        strokePath(upstreamEdge(L, j), "#FFFFFF", 1, 0.075);
-      }
+      for (let i = 0; i < CLIENTS.length; i += 1) strokePath(clientEdge(L, i), "#FFFFFF", 1, 0.075);
+      for (let j = 0; j < UPSTREAMS.length; j += 1) strokePath(upstreamEdge(L, j), "#FFFFFF", 1, 0.075);
 
-      // Active path.
       const e1 = clientEdge(L, sc.client);
-      const e2 = activeUpstream === null ? null : upstreamEdge(L, activeUpstream);
-      strokePath(e1, sc.color, 1.4, 0.85);
-      if (e2) strokePath(e2, sc.color, 1.4, 0.85);
+      const e2 = sc.upstream === null ? null : upstreamEdge(L, sc.upstream);
 
-      // Client and upstream nodes.
+      // Timeline (fractions of one loop).
+      //  allowed: 0-.26 client→gw · .26-.40 plugins · .40-.58 gw→upstream · .58-.64 upstream
+      //           .64-.78 response upstream→gw · .78-.92 gw→client · hold
+      //  blocked: 0-.26 client→gw · .26-.40 plugins stop it · .40-.56 429 back to client · hold
+      const tIn = span(p, 0, 0.26);
+      const tOut = span(p, 0.4, 0.58);
+      const tBack2 = span(p, 0.64, 0.78);
+      const tBack1 = blocked ? span(p, 0.4, 0.56) : span(p, 0.78, 0.92);
+
+      // Dim full route, then the travelled part lit.
+      strokePath(e1, sc.color, 1, 0.3);
+      if (e2) strokePath(e2, sc.color, 1, 0.3);
+      if (tIn > 0) strokePath(pathSlice(e1, tIn), sc.color, 2, 0.95);
+      if (e2 && tOut > 0) strokePath(pathSlice(e2, tOut), sc.color, 2, 0.95);
+
+      const upstreamHit = e2 && p >= 0.58 && p < 0.7;
+      const clientDone = blocked ? p >= 0.56 : p >= 0.92;
+
       CLIENTS.forEach((name, i) => {
         const active = i === sc.client;
-        drawNode(L, L.leftX, L.rowTop(i), L.nodeW, L.nodeH, name, active, sc.color, !active);
+        drawNode(L, L.leftX, L.rowTop(i), L.nodeW, L.nodeH, name, active, clientDone && active ? (blocked ? sc.color : OK) : sc.color, !active);
       });
       UPSTREAMS.forEach((name, j) => {
-        const active = activeUpstream === j;
-        const dim = activeUpstream === null ? true : !active;
-        drawNode(L, L.rightX, L.rowTop(j), L.nodeW, L.nodeH, name, active, sc.color, dim);
+        const active = sc.upstream === j;
+        drawNode(L, L.rightX, L.rowTop(j), L.nodeW, L.nodeH, name, active, upstreamHit ? OK : sc.color, sc.upstream === null ? true : !active);
       });
 
-      // Pixel portal at the centre of the board.
-      const flash = blocked ? Math.max(0, 1 - Math.abs(p - 0.66) / 0.16) : 0;
+      // Gateway box with stepped pixel corners.
+      const working = p >= 0.26 && p < 0.4;
+      const rejecting = blocked && p >= 0.36 && p < 0.6;
+      const frameColor = rejecting ? sc.color : working ? sc.color : "#7CE7FF";
       const px = Math.round(L.gx);
       const py = Math.round(L.gy);
       const pw = Math.round(L.centerW);
       const ph = Math.round(L.centerH);
       const notch = 4;
       ctx.save();
-      // Dark inner doorway with stepped corners.
       ctx.fillStyle = "#0E222A";
       ctx.fillRect(px + notch, py, pw - notch * 2, ph);
       ctx.fillRect(px, py + notch, pw, ph - notch * 2);
-      ctx.fillRect(px + 2, py + 2, pw - 4, ph - 4);
-      // Inner glow band.
-      ctx.fillStyle = blocked && flash > 0.18 ? hexToRgba(sc.color, 0.14) : "#123743";
-      ctx.fillRect(Math.round(L.cx - 15), py + 7, 30, ph - 13);
-      // Frame in cyan (or scenario colour while blocking).
-      ctx.fillStyle = blocked && flash > 0.18 ? sc.color : "#7CE7FF";
+      ctx.fillStyle = frameColor;
       ctx.fillRect(px + notch, py, pw - notch * 2, 2);
       ctx.fillRect(px + notch, py + ph - 2, pw - notch * 2, 2);
       ctx.fillRect(px, py + notch, 2, ph - notch * 2);
@@ -872,62 +763,57 @@
       ctx.fillRect(px + pw - 4, py + 2, 2, 2);
       ctx.fillRect(px + 2, py + ph - 4, 2, 2);
       ctx.fillRect(px + pw - 4, py + ph - 4, 2, 2);
-      // Keystone.
-      ctx.fillStyle = "#3DDC97";
-      ctx.fillRect(Math.round(L.cx - 4), py - 4, 8, 4);
-      // Twinkling pixels inside the portal.
-      ctx.fillStyle = blocked && flash > 0.18 ? sc.color : "#7CE7FF";
-      const sparkX = px + 7;
-      const sparkR = px + pw - 11;
-      const sparks = [
-        [sparkX, py + 11],
-        [sparkR, py + 17],
-        [sparkX + 1, py + ph - 13],
-        [sparkR - 1, py + ph - 9],
-        [px + Math.round(pw / 2) - 1, py + 5],
-      ];
-      sparks.forEach(([sx, sy], index) => {
-        if ((Math.floor(p * 12) + index) % 3 !== 0) ctx.fillRect(sx, sy, 2, 2);
+      // Plugin ticks: one pixel per plugin, lit as the request (or the response) passes.
+      const plugins = sc.chain.filter((c) => c.phase === "req" || c.phase === "res");
+      const reqCount = plugins.filter((c) => c.phase === "req").length;
+      const steps = plugins.length;
+      const tickW = 4;
+      const tickGap = 3;
+      const ticksX = Math.round(L.cx - (steps * tickW + (steps - 1) * tickGap) / 2);
+      const ticksY = py + ph - 11;
+      plugins.forEach((item, s) => {
+        const lit = item.phase === "req" ? p >= 0.26 + ((s + 1) / reqCount) * 0.14 : !blocked && p >= 0.78;
+        ctx.fillStyle = item.fail && lit ? sc.color : lit ? OK : "#26404A";
+        ctx.fillRect(ticksX + s * (tickW + tickGap), ticksY, tickW, 4);
       });
       ctx.fillStyle = "#F4F4F7";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.font = `500 ${L.compact ? 9.5 : 10.5}px ${MONO}`;
-      ctx.fillText("olhy-gateway", L.cx, L.cy + 3);
+      ctx.fillText("olhy-gateway", L.cx, py + 18);
       ctx.restore();
 
-      // Result badge above the gateway.
-      const statusLabel = blocked ? "429" : "200 OK";
-      const badgeColor = blocked ? sc.color : "#3DDC97";
-      ctx.font = `10px ${MONO}`;
-      const tw = ctx.measureText(statusLabel).width + 14;
-      const bh = 18;
-      const bx = L.cx - tw / 2;
-      const by = L.gy - 29;
-      ctx.fillStyle = "#0B0B0E";
-      ctx.fillRect(Math.round(bx), Math.round(by), Math.round(tw), bh);
-      ctx.strokeStyle = badgeColor;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(Math.round(bx) + 0.5, Math.round(by) + 0.5, Math.round(tw) - 1, bh - 1);
-      ctx.fillStyle = badgeColor;
-      ctx.fillText(statusLabel, L.cx, by + bh / 2 + 0.5);
+      // Packets.
+      if (p < 0.26) drawPacket(e1, tIn, sc.color, unit);
+      if (!blocked && e2) {
+        // Inside the gateway the packet is "absorbed" while the plugin ticks light up.
+        if (p >= 0.4 && p < 0.58) drawPacket(e2, tOut, sc.color, unit);
+        if (p >= 0.64 && p < 0.78) drawPacket(e2, 1 - tBack2, OK, unit);
+        if (p >= 0.78 && p < 0.92) drawPacket(e1, 1 - tBack1, OK, unit);
+      } else if (blocked) {
+        const gateIn = e1[e1.length - 1];
+        if (p >= 0.34 && p < 0.5) drawBurst(gateIn.x - 8, gateIn.y, sc.color);
+        if (p >= 0.4 && p < 0.56) drawPacket(e1, 1 - tBack1, sc.color, unit);
+      }
 
-      // Pixel boats navigating the active route.
-      const boatUnit = L.compact ? 2 : 3;
-      if (blocked) {
-        if (p < 0.55) {
-          drawBoat(e1, p / 0.55, sc.color, false, boatUnit, 1);
-        } else if (p < 0.9) {
-          const fade = Math.max(0.15, 1 - (p - 0.55) * 1.6);
-          drawBoat(e1, 1, sc.color, false, boatUnit, fade);
-          const end = e1[e1.length - 1];
-          if (p > 0.6) drawBurst(end.x + 13, end.y - 1, sc.color);
-        }
-      } else if (e2) {
-        if (p < 0.42) drawBoat(e1, p / 0.42, sc.color, false, boatUnit, 1);
-        else if (p < 0.68) drawBoat(e2, (p - 0.42) / 0.26, sc.color, false, boatUnit, 1);
-        if (p >= 0.68 && p < 0.84) drawBoat(e2, 1 - (p - 0.68) / 0.16, "#3DDC97", true, boatUnit, 0.95);
-        else if (p >= 0.84 && p < 0.98) drawBoat(e1, 1 - (p - 0.84) / 0.14, "#3DDC97", true, boatUnit, 0.95);
+      // Status badge appears only when the answer reaches the client.
+      if (clientDone) {
+        const statusLabel = blocked ? "429" : "200 OK";
+        const badgeColor = blocked ? sc.color : OK;
+        ctx.font = `10px ${MONO}`;
+        const tw = ctx.measureText(statusLabel).width + 14;
+        const bh = 18;
+        const bx = L.cx - tw / 2;
+        const by = L.gy - 29;
+        ctx.fillStyle = "#0B0B0E";
+        ctx.fillRect(Math.round(bx), Math.round(by), Math.round(tw), bh);
+        ctx.strokeStyle = badgeColor;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(Math.round(bx) + 0.5, Math.round(by) + 0.5, Math.round(tw) - 1, bh - 1);
+        ctx.fillStyle = badgeColor;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(statusLabel, L.cx, by + bh / 2 + 0.5);
       }
     }
 
@@ -958,6 +844,17 @@
       if (statusNode) statusNode.textContent = data.summary;
     }
 
+    // Each log line lights up when the packet reaches that step.
+    function syncLog(p) {
+      if (!logNode) return;
+      const lines = logNode.children;
+      const last = SCENARIOS[current].blocked ? 0.56 : 0.92;
+      for (let i = 0; i < lines.length; i += 1) {
+        const at = lines.length > 1 ? (i / (lines.length - 1)) * last : 0;
+        lines[i].classList.toggle("is-pending", p < at);
+      }
+    }
+
     function selectScenario(id, byUser) {
       if (!SCENARIOS[id]) return;
       current = id;
@@ -966,7 +863,7 @@
       switchAt = 0;
       renderScenarioText();
       if (reduceMotion.matches) {
-        progress = 0.6;
+        progress = 0.95;
         draw(progress);
       } else if (!raf) {
         startLoop();
@@ -989,6 +886,7 @@
       }
       progress = ((now - loopStart) % LOOP_MS) / LOOP_MS;
       draw(progress);
+      syncLog(progress);
       if (!manual && !paused && now >= switchAt) {
         nextScenario();
       }
@@ -1071,181 +969,223 @@
 
   function initGuardian() {
     const canvas = $("#guardian-canvas");
-    if (!canvas) return null;
+    const sprite = globalThis.OLHY_GUARA;
+    if (!canvas || !sprite) return null;
     const ctx = canvas.getContext("2d");
     const wrap = canvas.parentElement;
     const statusNode = $("#guara-status");
+    const logNode = $("#gate-log");
     const controls = $(".guardian-controls");
     const buttons = controls ? $$(".pixel-btn", controls) : [];
+
     const S = 4;
-    canvas.width = 64 * S;
-    canvas.height = 44 * S;
+    const COLS = 64;
+    const ROWS = 44;
+    const GROUND = 40;
+    const WOLF_X = 2;
+    const WOLF_Y = 2;
+    const POST_X = 41;
+    const PIVOT_Y = 35;
+    const BAR_LEN = 20;
+    const PACKET_Y = 36;
+    const STOP_X = 36;
+    canvas.width = COLS * S;
+    canvas.height = ROWS * S;
 
-    const eyeCells = [];
-    for (let y = 0; y < GUARA_SCENE.length; y += 1) {
-      for (let x = 0; x < 64; x += 1) {
-        if (GUARA_SCENE[y][x] === "E") eyeCells.push([x, y]);
-      }
-    }
-
-    // Cache the static pixel scene once (without eye pixels, drawn live for blinking).
-    const scene = document.createElement("canvas");
-    scene.width = canvas.width;
-    scene.height = canvas.height;
-    const sctx = scene.getContext("2d");
-    for (let y = 0; y < GUARA_SCENE.length; y += 1) {
-      const row = GUARA_SCENE[y];
-      for (let x = 0; x < 64; x += 1) {
-        const ch = row[x];
-        if (ch === "." || ch === "E") continue;
-        const color = GUARA_COLORS[ch];
-        if (!color) continue;
-        sctx.fillStyle = color;
-        sctx.fillRect(x * S, y * S, S, S);
-      }
-    }
-
-    let currentRoute = "public";
-    let boat = null;
-    let raf = 0;
-    let visible = true;
-    let lastAuto = performance.now();
-    const WATER_ROWS = 40;
-    const PALETTE_EXTRA = { a: "#1A4654", B: "#2A6A7C" };
-
-    const put = (x, y, color, alpha = 1) => {
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = color;
-      ctx.fillRect(Math.round(x * S), Math.round(y * S), S, S);
-      ctx.restore();
-    };
-
-    function drawWater(now) {
-      ctx.fillStyle = "#0C222A";
-      ctx.fillRect(0, WATER_ROWS * S, 64 * S, 4 * S);
-      const shift = Math.floor(now / 360) % 11;
-      for (let r = 0; r < 4; r += 1) {
-        const y = WATER_ROWS + r;
-        for (let x = 0; x < 64; x += 1) {
-          if ((x + shift + r * 5) % 11 === 0) put(x, y, PALETTE_EXTRA.a);
-          else if ((x * 3 + shift + r * 7) % 29 === 0) put(x, y, PALETTE_EXTRA.B);
-        }
-      }
-      // Portal reflections in the water.
-      const refl = [[44, 42, "g"], [45, 43, "C"], [47, 42, "C"], [48, 43, "g"], [51, 42, "C"], [52, 43, "g"], [55, 42, "B"], [56, 43, "C"], [58, 42, "B"]];
-      refl.forEach(([x, y, ch]) => put(x, y, ch === "g" ? "#3DDC97" : ch === "C" ? "#7CE7FF" : PALETTE_EXTRA.B));
-    }
-
-    function drawBoatSprite(xCell, yCell, color, alpha = 1, flip = false) {
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      BOAT_PIXELS.forEach((row, ry) => {
-        for (let rx = 0; rx < row.length; rx += 1) {
-          const ch = row[rx];
-          if (ch === ".") continue;
-          const col = flip ? row.length - 1 - rx : rx;
-          ctx.fillStyle = ch === "S" ? color : BOAT_HULL[ch];
-          ctx.fillRect(Math.round((xCell + col) * S), Math.round((yCell + ry) * S), S, S);
+    function bake(rows) {
+      const layer = document.createElement("canvas");
+      layer.width = canvas.width;
+      layer.height = canvas.height;
+      const lctx = layer.getContext("2d");
+      rows.forEach((row, y) => {
+        for (let x = 0; x < row.length; x += 1) {
+          const color = sprite.colors[row[x]];
+          if (!color) continue;
+          lctx.fillStyle = color;
+          lctx.fillRect((x + WOLF_X) * S, (y + WOLF_Y) * S, S, S);
         }
       });
-      ctx.restore();
+      return layer;
+    }
+    const wolfSit = bake(sprite.sit);
+    const wolfPoint = bake(sprite.point);
+    const eyes = [];
+    sprite.sit.forEach((row, y) => {
+      for (let x = 0; x < row.length; x += 1) if (row[x] === "E") eyes.push([x + WOLF_X, y + WOLF_Y]);
+    });
+
+    let currentRoute = "public";
+    let shot = null;
+    let raf = 0;
+    let visible = true;
+    let lastShot = performance.now();
+    const history = [];
+
+    const put = (x, y, color, alpha = 1) => {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x) * S, Math.round(y) * S, S, S);
+      ctx.globalAlpha = 1;
+    };
+
+    function drawGround() {
+      ctx.fillStyle = "#17120E";
+      ctx.fillRect(0, GROUND * S, COLS * S, (ROWS - GROUND) * S);
+      ctx.fillStyle = "#2A2019";
+      ctx.fillRect(0, GROUND * S, COLS * S, S);
+      for (let x = 0; x < COLS; x += 1) {
+        if ((x * 7) % 11 === 0) put(x, GROUND + 2, "#241C15");
+        if ((x * 5) % 13 === 0) put(x, GROUND + 3, "#241C15");
+      }
+    }
+
+    function drawPortal(now, flashColor, flash) {
+      // Doorway.
+      ctx.fillStyle = "#0C2028";
+      ctx.fillRect(45 * S, 6 * S, 16 * S, 34 * S);
+      ctx.fillRect(47 * S, 4 * S, 12 * S, 2 * S);
+      ctx.fillStyle = "#123440";
+      ctx.fillRect(52 * S, 6 * S, 2 * S, 34 * S);
+      if (flash > 0) {
+        ctx.globalAlpha = Math.min(0.55, flash);
+        ctx.fillStyle = flashColor;
+        ctx.fillRect(45 * S, 6 * S, 16 * S, 34 * S);
+        ctx.globalAlpha = 1;
+      }
+      // Stepped frame.
+      ctx.fillStyle = "#7CE7FF";
+      ctx.fillRect(44 * S, 6 * S, S, 34 * S);
+      ctx.fillRect(61 * S, 6 * S, S, 34 * S);
+      ctx.fillRect(45 * S, 5 * S, 2 * S, S);
+      ctx.fillRect(59 * S, 5 * S, 2 * S, S);
+      ctx.fillRect(47 * S, 3 * S, 12 * S, S);
+      ctx.fillRect(46 * S, 4 * S, S, S);
+      ctx.fillRect(59 * S, 4 * S, S, S);
+      ctx.fillStyle = "#3E93A5";
+      ctx.fillRect(45 * S, 6 * S, S, 34 * S);
+      ctx.fillRect(60 * S, 6 * S, S, 34 * S);
+      put(52, 2, "#3DDC97");
+      put(53, 2, "#3DDC97");
+      // Slow twinkle inside the doorway (stops with reduced motion).
+      const phase = reduceMotion.matches ? 0 : Math.floor(now / 520);
+      [[48, 10], [57, 14], [49, 19], [56, 24], [48, 29], [57, 33]].forEach(([x, y], i) => {
+        if ((phase + i) % 3 === 0) put(x, y, "#7CE7FF", 0.8);
+      });
+    }
+
+    // Boom barrier: angle 0 = shut (horizontal), 1 = open (vertical).
+    function drawBarrier(open, alert) {
+      ctx.fillStyle = "#5A5A66";
+      ctx.fillRect(POST_X * S, (PIVOT_Y - 1) * S, 2 * S, (GROUND - PIVOT_Y + 1) * S);
+      ctx.fillStyle = "#26262E";
+      ctx.fillRect((POST_X - 1) * S, (GROUND - 1) * S, 4 * S, S);
+      const angle = (open * Math.PI) / 2;
+      for (let i = 2; i <= BAR_LEN + 1; i += 1) {
+        const x = POST_X + 1 + Math.cos(angle) * i;
+        const y = PIVOT_Y - Math.sin(angle) * i;
+        const stripe = Math.floor(i / 3) % 2 === 0;
+        const color = stripe ? (alert ? "#FF8B5E" : "#E5484D") : "#F4F4F7";
+        put(x, y, color);
+        put(x, y + 1, color);
+      }
+      put(POST_X, PIVOT_Y, "#F4F4F7");
+      put(POST_X + 1, PIVOT_Y, "#F4F4F7");
+    }
+
+    function drawPacket(x, color, alpha, withKey) {
+      PACKET_PIXELS.forEach((row, ry) => {
+        for (let rx = 0; rx < row.length; rx += 1) {
+          put(x + rx, PACKET_Y + ry, row[rx] === "C" ? color : "#0B0B0C", alpha);
+        }
+      });
+      if (withKey) {
+        KEY_PIXELS.forEach((row, ry) => {
+          for (let rx = 0; rx < row.length; rx += 1) {
+            if (row[rx] === "E") put(x + rx, PACKET_Y - 4 + ry, "#FFD04A", alpha);
+          }
+        });
+      }
     }
 
     function drawBurst(xCell, yCell, color, alpha) {
-      const pattern = ["X.....X", ".X...X.", "..X.X..", "...X...", "..X.X..", ".X...X.", "X.....X"];
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = color;
-      pattern.forEach((row, ry) => {
+      ["X...X", ".X.X.", "..X..", ".X.X.", "X...X"].forEach((row, ry) => {
         for (let rx = 0; rx < row.length; rx += 1) {
-          if (row[rx] !== "X") continue;
-          ctx.fillRect(Math.round((xCell + rx - 3) * S), Math.round((yCell + ry - 3) * S), S, S);
+          if (row[rx] === "X") put(xCell + rx - 2, yCell + ry - 2, color, alpha);
         }
       });
-      ctx.restore();
     }
 
-    function portalFlash(color, alpha) {
-      if (alpha <= 0) return;
-      ctx.save();
-      ctx.globalAlpha = Math.min(0.9, alpha);
-      ctx.fillStyle = color;
-      ctx.fillRect(42 * S, 2 * S, 20 * S, S);
-      ctx.fillRect(42 * S, 2 * S, S, 37 * S);
-      ctx.fillRect(61 * S, 2 * S, S, 37 * S);
-      ctx.restore();
+    function drawWolf(now, pointing) {
+      ctx.drawImage(pointing ? wolfPoint : wolfSit, 0, 0);
+      const blink = !reduceMotion.matches && now % 4300 > 4150;
+      if (blink) eyes.forEach(([x, y]) => put(x, y, "#D9772F"));
     }
 
-    function drawSparkles(now) {
-      const phase = Math.floor(now / 420);
-      const sparkles = [[50, 11], [54, 13], [48, 17], [56, 22], [50, 26], [54, 31], [48, 34], [52, 37]];
-      sparkles.forEach(([x, y], i) => {
-        if ((phase + i) % 3 === 0) put(x, y, "#7CE7FF");
-        else if ((phase + i) % 3 === 1) put(x, y, "#3DDC97");
-      });
-    }
+    const ease = (v) => 1 - Math.pow(1 - Math.max(0, Math.min(1, v)), 3);
+    const span = (p, a, b) => (p - a) / (b - a);
 
-    function drawEyes(now) {
-      const blink = !reduceMotion.matches && now % 4300 > 4130;
-      eyeCells.forEach(([x, y]) => put(x, y, blink ? "#1B1411" : "#FFD04A"));
-    }
-
-    function paintBackground(now) {
+    // One frame of a shot at progress p (0..1).
+    function paint(now, routeId, p) {
+      const route = GUARDIAN_ROUTES[routeId];
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = "#080B0D";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawWater(now);
-      // Water sparkle pixels moving with the waves.
-      const shift = Math.floor(now / 500) % 16;
-      [[(8 + shift) % 60, 41, "B"], [(22 + shift) % 60, 42, "a"], [(35 + shift) % 60, 43, "B"], [(50 + shift) % 60, 41, "a"]]
-        .forEach(([x, y, key]) => put(x, y, PALETTE_EXTRA[key]));
-      ctx.drawImage(scene, 0, 0);
-      drawSparkles(now);
-      drawEyes(now);
-    }
+      drawGround();
 
-    function drawStill(routeId) {
-      const now = performance.now();
-      paintBackground(now);
-      const route = GUARDIAN_ROUTES[routeId];
-      if (route.allowed) {
-        drawBoatSprite(45, 40, route.color);
-        portalFlash(route.color, 0.35);
-      } else {
-        drawBoatSprite(34, 40, route.color);
-        drawBurst(43, 41, route.color, 1);
-        portalFlash(route.color, 0.35);
-      }
-    }
+      let open = 0;
+      let flash = 0;
+      let pointing = false;
+      let packetX = -7;
+      let packetAlpha = 1;
+      let burst = 0;
+      let alert = false;
 
-    function render(now) {
-      paintBackground(now);
-      if (!boat) return;
-      const route = GUARDIAN_ROUTES[boat.route];
-      const elapsed = now - boat.start;
-      const duration = route.allowed ? 3200 : 2600;
-      const p = elapsed / duration;
-      if (p >= 1) {
-        boat = null;
-        return;
-      }
-      const bob = Math.sin(now / 190) > 0.3 ? -1 : 0;
-      if (route.allowed) {
-        const x = -8 + Math.min(1, p / 0.72) * 60;
-        const alpha = p > 0.58 ? Math.max(0, 1 - (p - 0.58) / 0.22) : 1;
-        if (alpha > 0) drawBoatSprite(x, 40 + bob, route.color, alpha);
-        if (p > 0.42 && p < 0.95) {
-          portalFlash(route.color, Math.max(0, 1 - Math.abs(p - 0.68) / 0.22) * 0.85);
-        }
-      } else {
-        const x = -8 + Math.min(1, p / 0.55) * 42;
-        drawBoatSprite(x, 40 + bob, route.color);
-        if (p > 0.56) {
-          drawBurst(43, 40, route.color, Math.min(1, (p - 0.56) * 4));
-          portalFlash(route.color, Math.max(0, 1 - Math.abs(p - 0.72) / 0.24) * 0.85);
+      if (p !== null) {
+        packetX = -7 + ease(span(p, 0, 0.42)) * (STOP_X + 7);
+        if (route.allowed) {
+          pointing = p > 0.3 && p < 0.86;
+          open = p < 0.6 ? ease(span(p, 0.32, 0.46)) : 1 - ease(span(p, 0.8, 0.94));
+          if (p > 0.46) packetX = STOP_X + ease(span(p, 0.46, 0.72)) * 16;
+          packetAlpha = p > 0.62 ? Math.max(0, 1 - span(p, 0.62, 0.74)) : 1;
+          flash = Math.max(0, 1 - Math.abs(p - 0.7) / 0.14) * 0.5;
+        } else {
+          alert = p > 0.42 && p < 0.8;
+          if (p > 0.44) {
+            burst = Math.max(0, 1 - span(p, 0.44, 0.7));
+            packetX = STOP_X - ease(span(p, 0.44, 0.62)) * 7;
+            packetAlpha = Math.max(0, 1 - span(p, 0.62, 0.9));
+          }
         }
       }
+
+      drawPortal(now, route.color, flash);
+      if (packetAlpha > 0 && packetX > -7) drawPacket(packetX, route.color, packetAlpha, route.key);
+      drawBarrier(open, alert);
+      drawWolf(now, pointing);
+      if (burst > 0) drawBurst(STOP_X + 7, PACKET_Y + 1, route.color, burst);
+    }
+
+    function paintStill(routeId) {
+      paint(performance.now(), routeId, GUARDIAN_ROUTES[routeId].allowed ? 0.5 : 0.5);
+    }
+
+    function renderLog() {
+      if (!logNode) return;
+      logNode.innerHTML = history
+        .map((entry) => {
+          const route = GUARDIAN_ROUTES[entry.route];
+          const l = route.log;
+          const note = currentLang === "pt" ? l.note.pt : l.note.en;
+          const cls = l.code === "200" ? "is-ok" : "is-err";
+          return `<li><span class="gl-method">${l.method}</span><span class="gl-path">${escapeHtml(l.path)}</span><span class="gl-note">${escapeHtml(note)}</span><span class="gl-code ${cls}">${l.code}</span></li>`;
+        })
+        .join("");
+    }
+
+    function record(routeId) {
+      history.unshift({ route: routeId });
+      if (history.length > 5) history.length = 5;
+      renderLog();
     }
 
     function setRouteUI() {
@@ -1262,30 +1202,36 @@
     }
 
     function launch(routeId, ambient = false) {
-      const route = GUARDIAN_ROUTES[routeId];
-      if (!route) return;
+      if (!GUARDIAN_ROUTES[routeId]) return;
       if (!ambient) {
         currentRoute = routeId;
         setRouteUI();
-        lastAuto = performance.now();
       }
+      record(routeId);
+      lastShot = performance.now();
       if (reduceMotion.matches) {
-        if (!ambient) drawStill(routeId);
+        paintStill(routeId);
         return;
       }
-      boat = { route: routeId, start: performance.now() };
+      shot = { route: routeId, start: performance.now() };
       if (!raf) startLoop();
     }
+
+    const SHOT_MS = 3600;
 
     function frame(now) {
       if (!visible || document.hidden) {
         raf = 0;
         return;
       }
-      render(now);
-      if (!boat && now - lastAuto > 5600) {
-        lastAuto = now;
-        launch(currentRoute, true);
+      if (shot) {
+        const p = (now - shot.start) / SHOT_MS;
+        if (p >= 1) shot = null;
+        else paint(now, shot.route, p);
+      }
+      if (!shot) {
+        paint(now, currentRoute, null);
+        if (now - lastShot > 2400) launch(currentRoute, true);
       }
       raf = window.requestAnimationFrame(frame);
     }
@@ -1293,7 +1239,7 @@
     function startLoop() {
       if (raf) return;
       if (reduceMotion.matches) {
-        drawStill(currentRoute);
+        paintStill(currentRoute);
         return;
       }
       raf = window.requestAnimationFrame(frame);
@@ -1309,11 +1255,9 @@
     buttons.forEach((btn) => {
       btn.addEventListener("click", () => launch(btn.dataset.route));
     });
-    // Clicking the scene cycles through the three routes.
     canvas.addEventListener("click", () => {
       const order = ["public", "key", "denied"];
-      const next = order[(order.indexOf(currentRoute) + 1) % order.length];
-      launch(next);
+      launch(order[(order.indexOf(currentRoute) + 1) % order.length]);
     });
 
     if ("IntersectionObserver" in window) {
@@ -1328,7 +1272,7 @@
       reduceMotion.addEventListener("change", () => {
         if (reduceMotion.matches) {
           stopLoop();
-          drawStill(currentRoute);
+          paintStill(currentRoute);
         } else {
           startLoop();
         }
@@ -1336,12 +1280,17 @@
     }
 
     setRouteUI();
+    record("denied");
+    record("key");
+    record("public");
+    paintStill(currentRoute);
     startLoop();
 
     return {
       refresh() {
         setRouteUI();
-        if (reduceMotion.matches) drawStill(currentRoute);
+        renderLog();
+        if (reduceMotion.matches) paintStill(currentRoute);
       },
     };
   }
@@ -1581,6 +1530,522 @@
     return { refresh() { measure(); start(); draw(performance.now()); } };
   }
 
+  /* ------------------------------ Meadow strip ------------------------------ */
+  // Section divider: pixel grass from the Cerrado and the maned wolf chasing a 401.
+
+  const PIXEL_DIGITS = {
+    4: ["X.X", "X.X", "XXX", "..X", "..X"],
+    0: ["XXX", "X.X", "X.X", "X.X", "XXX"],
+    1: [".X.", "XX.", ".X.", ".X.", "XXX"],
+  };
+
+  function initMeadow() {
+    const canvas = $("#meadow-canvas");
+    const sprite = globalThis.OLHY_GUARA;
+    if (!canvas || !sprite) return;
+    const ctx = canvas.getContext("2d");
+    const wrap = canvas.parentElement;
+    const P = 4;
+    const ROWS = 26;
+    const GROUND = 21;
+    const GAP = 42;
+    let cols = 0;
+    let dpr = 1;
+    let tufts = [];
+    let raf = 0;
+    let visible = false;
+    let start = 0;
+
+    const hash = (n) => {
+      const h = Math.sin(n * 12.9898) * 43758.5453;
+      return h - Math.floor(h);
+    };
+
+    function measure() {
+      const rect = wrap.getBoundingClientRect();
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      cols = Math.ceil(rect.width / P);
+      canvas.width = Math.round(cols * P * dpr);
+      canvas.height = Math.round(ROWS * P * dpr);
+      canvas.style.width = `${cols * P}px`;
+      // Grass clumps: a few blades each, taller in the middle, some with a seed head.
+      tufts = [];
+      let x = Math.floor(hash(3) * 6);
+      let n = 0;
+      while (x < cols) {
+        n += 1;
+        const w = 3 + Math.floor(hash(n * 3.1) * 3);
+        const tall = 2 + Math.floor(hash(n * 5.7) * 4);
+        const blades = [];
+        for (let b = 0; b < w; b += 1) {
+          const center = 1 - Math.abs(b - (w - 1) / 2) / w;
+          blades.push({ dx: b, h: Math.max(1, Math.round(tall * center + hash(n * 11 + b) * 1.5)), lean: hash(n * 17 + b) > 0.5 ? 1 : -1 });
+        }
+        tufts.push({
+          x,
+          blades,
+          tone: Math.floor(hash(n * 13.3) * 3),
+          seed: hash(n * 23.9) > 0.7,
+          flower: hash(n * 29.1) > 0.82,
+          front: n % 3 === 0,
+        });
+        x += w + 3 + Math.floor(hash(n * 7.9) * 9);
+      }
+    }
+
+    const put = (x, y, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x) * P, Math.round(y) * P, P, P);
+    };
+
+    function drawRows(rows, ox, oy, colors) {
+      rows.forEach((row, ry) => {
+        for (let rx = 0; rx < row.length; rx += 1) {
+          const color = colors[row[rx]];
+          if (color) put(ox + rx, oy + ry, color);
+        }
+      });
+    }
+
+    function draw(time) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cols * P, ROWS * P);
+
+      // Ground.
+      ctx.fillStyle = "#17120E";
+      ctx.fillRect(0, GROUND * P, cols * P, (ROWS - GROUND) * P);
+      ctx.fillStyle = "#2A2019";
+      ctx.fillRect(0, GROUND * P, cols * P, P);
+
+      // Runners: the 401 flees ahead, the wolf gallops behind it.
+      const speed = 0.024; // cells per ms
+      const loop = cols + GAP + 60;
+      const head = reduceMotion.matches ? cols * 0.62 : ((time * speed) % loop) - 30;
+      const wolfX = head - GAP;
+      const stride = Math.floor(time / 110) % 2;
+      const wolfHop = reduceMotion.matches ? 0 : Math.round(Math.abs(Math.sin(time / 175)) * 3);
+      const tagHop = reduceMotion.matches ? 0 : Math.round(Math.abs(Math.sin(time / 210 + 1.3)) * 2);
+
+      const sway = reduceMotion.matches ? 0 : Math.floor(time / 700);
+      const greens = ["#2E5E3A", "#3D7A48", "#55985A"];
+      const drawTuft = (tuft, i) => {
+        tuft.blades.forEach((blade, b) => {
+          const color = greens[(tuft.tone + (b % 2)) % 3];
+          for (let k = 0; k < blade.h; k += 1) put(tuft.x + blade.dx, GROUND - 1 - k, color);
+          // Blade tips lean one cell, alternating with the breeze.
+          if (blade.h > 2 && (sway + i + b) % 3 === 0) put(tuft.x + blade.dx + blade.lean, GROUND - blade.h, color);
+        });
+        const mid = tuft.blades[Math.floor(tuft.blades.length / 2)];
+        if (tuft.seed) {
+          put(tuft.x + mid.dx, GROUND - mid.h - 1, "#8C7A4A");
+          put(tuft.x + mid.dx, GROUND - mid.h - 2, "#B39A5C");
+        } else if (tuft.flower) {
+          put(tuft.x + mid.dx, GROUND - mid.h - 1, "#FFD04A");
+        }
+      };
+      tufts.forEach((tuft, i) => { if (!tuft.front) drawTuft(tuft, i); });
+
+      // 401 tag.
+      const tagY = GROUND - 9 - tagHop;
+      const tagX = Math.round(head);
+      ctx.fillStyle = "#0B0B0E";
+      ctx.fillRect((tagX - 1) * P, (tagY - 1) * P, 15 * P, 9 * P);
+      ctx.fillStyle = "#FF8B5E";
+      ctx.fillRect((tagX - 1) * P, (tagY - 1) * P, 15 * P, P);
+      ctx.fillRect((tagX - 1) * P, (tagY + 7) * P, 15 * P, P);
+      ctx.fillRect((tagX - 1) * P, (tagY - 1) * P, P, 9 * P);
+      ctx.fillRect((tagX + 13) * P, (tagY - 1) * P, P, 9 * P);
+      ["4", "0", "1"].forEach((digit, d) => {
+        drawRows(PIXEL_DIGITS[digit], tagX + 1 + d * 4, tagY + 1, { X: "#FF8B5E" });
+      });
+      // Little legs on the tag so it can run too.
+      const tagLeg = Math.floor(time / 130) % 2;
+      put(tagX + 3 + tagLeg, tagY + 8, "#FF8B5E");
+      put(tagX + 9 - tagLeg, tagY + 8, "#FF8B5E");
+
+      // Wolf.
+      drawRows(sprite.run[wolfHop > 1 ? 0 : stride], Math.round(wolfX), GROUND - 13 - wolfHop, sprite.colors);
+
+      // A few clumps in front of the runners, for depth.
+      tufts.forEach((tuft, i) => { if (tuft.front) drawTuft(tuft, i); });
+    }
+
+    function frame(now) {
+      if (!visible || document.hidden) {
+        raf = 0;
+        return;
+      }
+      if (!start) start = now;
+      draw(now - start);
+      raf = window.requestAnimationFrame(frame);
+    }
+
+    function startLoop() {
+      if (raf) return;
+      if (reduceMotion.matches) {
+        draw(0);
+        return;
+      }
+      raf = window.requestAnimationFrame(frame);
+    }
+
+    function stopLoop() {
+      if (raf) {
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    }
+
+    measure();
+    draw(0);
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        visible = entries[0].isIntersecting;
+        if (visible) startLoop();
+        else stopLoop();
+      });
+      io.observe(wrap);
+    } else {
+      visible = true;
+      startLoop();
+    }
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => { measure(); draw(performance.now() - start); }).observe(wrap);
+    }
+    if (typeof reduceMotion.addEventListener === "function") {
+      reduceMotion.addEventListener("change", () => {
+        if (reduceMotion.matches) {
+          stopLoop();
+          draw(0);
+        } else {
+          startLoop();
+        }
+      });
+    }
+  }
+
+  /* -------------------------------- Hero sky -------------------------------- */
+  // Title-screen backdrop: dithered night sky, stars, moon, a far ridge and the
+  // Cerrado with its twisted trees scrolling slowly in parallax.
+
+  function initSky() {
+    const canvas = $("#hero-sky");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const hero = canvas.parentElement;
+    const P = 4;
+    let cols = 0;
+    let rows = 0;
+    let stars = [];
+    let raf = 0;
+    let visible = true;
+    let last = 0;
+    let shooting = null;
+    let nextShot = 4000;
+
+    const hash = (n) => {
+      const h = Math.sin(n * 12.9898 + 4.1) * 43758.5453;
+      return h - Math.floor(h);
+    };
+    const put = (x, y, color) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(Math.round(x) * P, Math.round(y) * P, P, P);
+    };
+
+    function measure() {
+      const rect = hero.getBoundingClientRect();
+      cols = Math.ceil(rect.width / P);
+      rows = Math.ceil(rect.height / P);
+      canvas.width = cols * P;
+      canvas.height = rows * P;
+      // Keep stars off the text and the simulator, so they never sit inside letters.
+      const blocked = $$(".hero-copy > *, .hero-sim", hero).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { l: (r.left - rect.left) / P - 2, r: (r.right - rect.left) / P + 2, t: (r.top - rect.top) / P - 2, b: (r.bottom - rect.top) / P + 2 };
+      });
+      const free = (x, y) => !blocked.some((b) => x >= b.l && x <= b.r && y >= b.t && y <= b.b);
+      stars = [];
+      const count = Math.round(cols * rows * 0.0045);
+      for (let i = 0; i < count; i += 1) {
+        const sx = Math.floor(hash(i * 3 + 1) * cols);
+        const sy = Math.floor(hash(i * 7 + 2) * rows * 0.66);
+        if (!free(sx, sy)) continue;
+        stars.push({
+          x: sx,
+          y: sy,
+          bright: hash(i * 11 + 3) > 0.9,
+          twinkle: hash(i * 13 + 5) > 0.75,
+          phase: Math.floor(hash(i * 17 + 7) * 8),
+        });
+      }
+    }
+
+    // Periodic ridge heights so the parallax layers tile seamlessly.
+    function ridge(x, period, amp, seed) {
+      const u = (x / period) * Math.PI * 2;
+      return amp * (0.55 + 0.25 * Math.sin(u + seed) + 0.15 * Math.sin(u * 3 + seed * 2) + 0.05 * Math.sin(u * 7 + seed));
+    }
+
+    function drawTree(x, base, size) {
+      const c = "#1A2B20";
+      // Twisted trunk of a Cerrado tree (lobeira / pequizeiro).
+      for (let k = 0; k < size + 2; k += 1) put(x + (k > size / 2 ? 1 : 0) + (k > size ? 1 : 0), base - k, c);
+      put(x - 1, base - Math.floor(size / 2), c);
+      put(x - 2, base - Math.floor(size / 2) - 1, c);
+      // Flat, wide canopy.
+      const top = base - size - 2;
+      for (let dx = -size; dx <= size + 2; dx += 1) {
+        const h = Math.abs(dx - 1) < size - 1 ? 3 : 2;
+        for (let dy = 0; dy < h; dy += 1) put(x + dx, top - dy, c);
+      }
+      for (let dx = -size + 2; dx <= size; dx += 1) put(x + dx, top - 3, c);
+    }
+
+    function draw(time) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const horizon = rows - 2;
+
+      // Dithered glow band above the horizon (no gradients: a checker pattern).
+      for (let y = Math.floor(rows * 0.58); y < horizon; y += 1) {
+        const density = (y - rows * 0.58) / (horizon - rows * 0.58);
+        for (let x = (y % 2); x < cols; x += 2) {
+          if (hash(x * 0.37 + y * 1.7) < density * 0.55) put(x, y, "#0E1317");
+        }
+      }
+
+      // Stars.
+      const tick = reduceMotion.matches ? 0 : Math.floor(time / 380);
+      stars.forEach((star) => {
+        const on = !star.twinkle || (tick + star.phase) % 8 !== 0;
+        if (!on) return;
+        const color = star.bright ? "#7CE7FF" : "#34414B";
+        put(star.x, star.y, color);
+        if (star.bright && (tick + star.phase) % 8 === 4) {
+          put(star.x - 1, star.y, "#1F3A44");
+          put(star.x + 1, star.y, "#1F3A44");
+          put(star.x, star.y - 1, "#1F3A44");
+          put(star.x, star.y + 1, "#1F3A44");
+        }
+      });
+
+      // Moon (crescent).
+      const mx = cols - 20;
+      const my = 9;
+      for (let dy = -4; dy <= 4; dy += 1) {
+        for (let dx = -4; dx <= 4; dx += 1) {
+          const inMoon = dx * dx + dy * dy <= 17;
+          const inBite = (dx - 2) * (dx - 2) + (dy + 1) * (dy + 1) <= 13;
+          if (inMoon && !inBite) put(mx + dx, my + dy, dx < -2 ? "#C9D3DA" : "#E8EEF2");
+        }
+      }
+
+      // Shooting star now and then.
+      if (!reduceMotion.matches) {
+        if (!shooting && time > nextShot) {
+          shooting = { start: time, x: Math.floor(cols * (0.2 + hash(time) * 0.5)), y: Math.floor(rows * 0.08) };
+          nextShot = time + 7000 + hash(time + 1) * 6000;
+        }
+        if (shooting) {
+          const p = (time - shooting.start) / 700;
+          if (p >= 1) shooting = null;
+          else {
+            const hx = shooting.x + Math.round(p * 34);
+            const hy = shooting.y + Math.round(p * 14);
+            for (let k = 0; k < 6; k += 1) put(hx - k * 2, hy - k, k === 0 ? "#F4F4F7" : k < 3 ? "#7CE7FF" : "#1F3A44");
+          }
+        }
+      }
+
+      // Far ridge.
+      const farShift = reduceMotion.matches ? 0 : time * 0.0012;
+      ctx.fillStyle = "#11171D";
+      for (let x = 0; x < cols; x += 1) {
+        const h = Math.round(ridge(x + farShift, 180, rows * 0.22, 1.7));
+        ctx.fillRect(x * P, (horizon - h) * P, P, (h + 2) * P);
+      }
+
+      // Near Cerrado hills with trees.
+      const nearShift = reduceMotion.matches ? 0 : time * 0.0035;
+      ctx.fillStyle = "#14201A";
+      for (let x = 0; x < cols; x += 1) {
+        const h = Math.round(ridge(x + nearShift, 140, rows * 0.1, 4.2));
+        ctx.fillRect(x * P, (horizon - h) * P, P, (h + 2) * P);
+      }
+      const spacing = 37;
+      const offset = nearShift % spacing;
+      for (let i = -1; i < cols / spacing + 1; i += 1) {
+        const world = Math.floor((i * spacing + nearShift) / spacing);
+        if (hash(world * 5.3) < 0.45) continue;
+        const x = Math.round(i * spacing - offset + hash(world * 2.1) * 12);
+        const base = horizon - Math.round(ridge(x + nearShift, 140, rows * 0.1, 4.2)) + 1;
+        drawTree(x, base, 2 + Math.floor(hash(world * 9.7) * 3));
+      }
+    }
+
+    function frame(now) {
+      if (!visible || document.hidden) {
+        raf = 0;
+        return;
+      }
+      // Pixel scenes read better at a lower frame rate (~20 fps).
+      if (now - last > 50) {
+        last = now;
+        draw(now);
+      }
+      raf = window.requestAnimationFrame(frame);
+    }
+
+    function startLoop() {
+      if (raf) return;
+      if (reduceMotion.matches) {
+        draw(0);
+        return;
+      }
+      raf = window.requestAnimationFrame(frame);
+    }
+
+    measure();
+    draw(0);
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver((entries) => {
+        visible = entries[0].isIntersecting;
+        if (visible) startLoop();
+        else if (raf) {
+          window.cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      }).observe(hero);
+    }
+    if ("ResizeObserver" in window) {
+      new ResizeObserver(() => { measure(); draw(performance.now()); }).observe(hero);
+    }
+    if (typeof reduceMotion.addEventListener === "function") {
+      reduceMotion.addEventListener("change", () => {
+        if (reduceMotion.matches && raf) {
+          window.cancelAnimationFrame(raf);
+          raf = 0;
+        }
+        startLoop();
+        draw(0);
+      });
+    }
+    startLoop();
+  }
+
+  /* ------------------------------ Score + XP bar ------------------------------ */
+
+  function initHud() {
+    const values = $$(".hud dd[data-count]");
+    if (!values.length) return;
+    const pad = (n) => String(n).padStart(3, "0");
+    function run() {
+      if (reduceMotion.matches) return;
+      const start = performance.now();
+      const step = (now) => {
+        const p = Math.min(1, (now - start) / 900);
+        values.forEach((dd) => {
+          const target = Number(dd.dataset.count) || 0;
+          dd.textContent = pad(Math.round(target * p));
+        });
+        if (p < 1) window.requestAnimationFrame(step);
+      };
+      window.requestAnimationFrame(step);
+    }
+    if ("IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting) {
+          io.disconnect();
+          run();
+        }
+      });
+      io.observe(values[0]);
+    }
+  }
+
+  function initXpBar() {
+    const fill = $("#xp-fill");
+    if (!fill) return;
+    let queued = false;
+    const update = () => {
+      queued = false;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      fill.style.setProperty("--xp", max > 0 ? String(Math.min(1, window.scrollY / max)) : "0");
+    };
+    window.addEventListener("scroll", () => {
+      if (!queued) {
+        queued = true;
+        window.requestAnimationFrame(update);
+      }
+    }, { passive: true });
+    update();
+  }
+
+  /* ------------------------------ Feature demos ------------------------------ */
+  // The rate-limit card fills like a health bar until the 61st request gets 429;
+  // the balancer card pings the healthy targets the way active checks do.
+
+  function initFeatureDemos() {
+    const bar = $("#limit-bar");
+    const count = $("#limit-count");
+    const board = bar ? bar.closest(".limit-board") : null;
+    const segments = bar ? $$("i", bar) : [];
+    const pings = $$(".health-dot[data-ping]");
+    if (!bar || !count || !board) return;
+    const LIMIT = 60;
+    let used = 59;
+    let timer = 0;
+
+    function paint() {
+      const full = used > LIMIT;
+      const lit = Math.min(segments.length, Math.ceil((Math.min(used, LIMIT) / LIMIT) * segments.length));
+      segments.forEach((seg, i) => seg.classList.toggle("is-on", i < lit));
+      bar.classList.toggle("is-full", full);
+      board.classList.toggle("is-full", full);
+      count.textContent = full ? t("429 · 0 left", "429 · 0 restantes") : `${used} / ${LIMIT}`;
+    }
+
+    let tick = 0;
+    function step() {
+      tick += 1;
+      if (used > LIMIT) used = 0;
+      else used += used >= 54 ? 1 : 6;
+      paint();
+      if (pings.length) {
+        const dot = pings[tick % pings.length];
+        dot.classList.add("is-ping");
+        window.setTimeout(() => dot.classList.remove("is-ping"), 260);
+      }
+      timer = window.setTimeout(step, used > LIMIT ? 1400 : used >= 54 ? 420 : 160);
+    }
+
+    paint();
+    if (reduceMotion.matches || !("IntersectionObserver" in window)) return;
+    new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) {
+        if (!timer) step();
+      } else if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
+    }).observe(board);
+  }
+
+  function initFooterGuard() {
+    const canvas = $("#footer-guard");
+    const sprite = globalThis.OLHY_GUARA;
+    if (!canvas || !sprite) return;
+    const ctx = canvas.getContext("2d");
+    const S = 4;
+    sprite.sit.forEach((row, y) => {
+      for (let x = 0; x < row.length; x += 1) {
+        const color = sprite.colors[row[x]];
+        if (!color) continue;
+        ctx.fillStyle = color;
+        ctx.fillRect(x * S, y * S, S, S);
+      }
+    });
+  }
+
   /* --------------------------------- Plugins --------------------------------- */
 
   const CATEGORY_LABELS = {
@@ -1728,6 +2193,7 @@
       codeNode.dataset.raw = meta.code;
       codeNode.innerHTML = highlightYaml(meta.code);
       if (detail) detail.dataset.plugin = id;
+      $$("#pipeline li[data-plugin]").forEach((li) => li.classList.toggle("is-active", li.dataset.plugin === id));
     }
 
     rail.addEventListener("click", (event) => {
@@ -1746,10 +2212,15 @@
     initAllTabs();
     initCopy();
     initStaticYaml();
-    renderTicker();
     simApi = initSimulator();
     guardianApi = initGuardian();
     initBrain();
+    initMeadow();
+    initSky();
+    initHud();
+    initXpBar();
+    initFeatureDemos();
+    initFooterGuard();
     pluginApi = initPlugins();
     applyLang(currentLang, { initial: true });
 
