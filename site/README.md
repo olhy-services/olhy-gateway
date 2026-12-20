@@ -1,0 +1,94 @@
+# Landing page — Olhy Gateway
+
+Site institucional estático (sem build, sem dependências, sem CDN de código) para
+publicar em GitHub Pages, Netlify, Vercel, Cloudflare Pages ou qualquer host
+estático.
+
+## Pré-visualizar localmente
+
+```bash
+python3 -m http.server 4173 --directory site
+# abra http://127.0.0.1:4173/
+```
+
+Parâmetros e preferências:
+
+- Idioma inicial: `?lang=pt` ou `?lang=en` (também detecta `navigator.language`
+  e guarda a escolha em `localStorage`).
+- Tema: escuro fixo (`#0B0B0C`) com um único acento ciano (`#7CE7FF`).
+- `prefers-reduced-motion`: desliga animações contínuas (simulador, barcos e
+  malha neural) e o ticker.
+
+## Estrutura
+
+```
+site/
+  index.html                  marcação e textos em EN + PT-BR (data-en / data-pt)
+  styles.css                  tokens, layout, componentes, responsivo (390px+)
+  app.js                      i18n, menus, abas, copiar, simulador, guardião e cérebro em canvas
+  README.md
+  assets/
+    favicon.svg               ícone (lobo-guará no portal)
+    icon.svg                  ícone vetorial em pixel art (512 viewBox)
+    icon-160.png              apple-touch-icon
+    icon-192.png / icon-512.png  ícones PNG
+    og-cover.png              capa 1200×630 para Open Graph / Twitter
+    guara-portal.svg          ilustração do mascote com portal, água e barco
+    guara-point.svg           lobo-guará apontando (usado na seção de instalação)
+    console-topology.png      captura real do console embutido (topologia)
+```
+
+## Mascote e direção de arte
+
+- **Lobo-guará** — o guardião do portão, que decide quem passa e para onde vai.
+  Sentado ao lado de um portal, apontando o caminho.
+- **Cores reais** do lobo-guará: pelagem vermelho-dourada (`#D9772F` / `#F0A050`),
+  crina e patas pretas (`#1B1411`), garganta e ponta da cauda claras
+  (`#F4E4C5` / `#C7AE88`), olho âmbar (`#FFD04A`).
+- Tudo em pixel art com `shape-rendering="crispEdges"` / `image-rendering: pixelated`.
+- O gateway é tratado como **portal/navegação**: barcos pixel levam requisições
+  do cliente ao upstream; no simulador de herói e na cena do guardião um barco
+  navega, passa pelo portal ou é barrado.
+- A malha neural (`routing-brain.px`) desenha um cérebro pontilhado em pixel com
+  pulsos coloridos entre nós de auth, rota, limite, cache e assinatura.
+
+### Onde o mascote e os pixels aparecem
+
+| Local | Interação |
+|---|---|
+| Cabeçalho e rodapé | ícone do lobo-guará no portal ao lado da marca |
+| Favicon / ícones do app | mesmo ícone em SVG e PNG |
+| Herói (`request-flow.log`) | simulador com trilhas em degraus, barcos pixel, portal ciano, ondas e terminal; troca de cenário e ciclo automático |
+| Seção `02 · O guardião` | cena em canvas com lobo-guará, portal, água animada, piscada, barquinho automático e botões **público / com chave / sem chave**; clicar na cena alterna a rota; status acessível via `role="status"` |
+| `routing-brain.px` | rede neural pixel em canvas, com pulsos coloridos e legenda |
+| Instalação (`07 · Começar`) | lobo-guará apontando para o bloco de comandos com o balão “por aqui ▸” |
+
+Os botões da cena do guardião e do simulador são controles reais (teclado e
+`aria-pressed`); o canvas é decorativo/visual e tem equivalente em texto no
+terminal, no status e nos rótulos.
+
+## Publicação (GitHub Pages)
+
+O workflow [`.github/workflows/pages.yml`](../.github/workflows/pages.yml)
+publica a pasta `site/` a cada push em `main` que altere `site/**`.
+
+1. No GitHub, abra **Settings → Pages** e selecione **Source: GitHub Actions**.
+2. Envie um commit em `main` ou rode o workflow `pages` manualmente em
+   **Actions**.
+3. O endereço padrão fica `https://olhy-services.github.io/olhy-gateway/`.
+
+Os metadados `og:url`, `og:image` e `twitter:image` em `index.html` apontam para
+esse endereço. Se usar domínio próprio (ex.: `gateway.olhy.dev`), atualize esses
+três campos.
+
+Em hosts alternativos (Netlify, Vercel, Cloudflare Pages), use `site/` como
+diretório de publicação, sem comando de build.
+
+## Checagens antes de publicar
+
+```bash
+node --check site/app.js
+python3 -m http.server 4173 --directory site
+# validar em 1440px e 390px: sem overflow horizontal, menu mobile, abas,
+# troca de idioma, copiar comando, cenários do simulador e cena do guardião
+```

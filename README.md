@@ -15,6 +15,10 @@ and services.
 > may change between releases; there is no compatibility guarantee with older
 > formats. Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
+The landing page lives in [`site/`](site/README.md) and is published to GitHub
+Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) at
+`https://olhy-services.github.io/olhy-gateway/`.
+
 ## Features
 
 **Traffic**

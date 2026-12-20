@@ -39,6 +39,9 @@ between minor versions.
 - Live topology graph (consumers → routes → services → upstreams → targets) with
   drag, zoom, health state and an accessible text list.
 - Collapsible console sidebar with the preference stored locally.
+- Static bilingual landing page in `site/` with a pixel-art maned wolf guardian
+  mascot, an interactive request simulator with pixel boats, an animated pixel
+  neural network and a GitHub Pages workflow.
 - Transactional hot reload with reference-counted snapshots.
 - Atomic configuration persistence with `0600` permissions (disable with
   `-persist=false`).

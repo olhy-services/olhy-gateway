@@ -15,6 +15,10 @@ plataforma com várias equipes e serviços.
 > podem mudar entre versões; não há compromisso de compatibilidade com formatos
 > antigos. Contribuições são bem-vindas — veja [`CONTRIBUTING.pt-BR.md`](CONTRIBUTING.pt-BR.md).
 
+A landing page fica em [`site/`](site/README.md) e é publicada no GitHub Pages
+por [`.github/workflows/pages.yml`](.github/workflows/pages.yml) em
+`https://olhy-services.github.io/olhy-gateway/`.
+
 ## Recursos
 
 **Tráfego**
