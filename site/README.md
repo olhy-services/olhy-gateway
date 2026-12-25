@@ -15,9 +15,9 @@ Parâmetros e preferências:
 
 - Idioma inicial: `?lang=pt` ou `?lang=en` (também detecta `navigator.language`
   e guarda a escolha em `localStorage`).
-- Tema: escuro fixo (`#0B0B0C`) com um único acento ciano (`#7CE7FF`).
-- `prefers-reduced-motion`: todas as cenas em canvas viram um quadro parado e o
-  placar não conta.
+- Tema: cor cheia por seção (`.w-gold`, `.w-cream`, `.w-night`, `.w-rust` em
+  `styles.css`); menu e rodapé pretos da Olhy; janelas de código sempre escuras.
+- `prefers-reduced-motion`: todas as cenas em canvas viram um quadro parado.
 
 ## Estrutura
 
@@ -27,6 +27,7 @@ site/
   styles.css                  tokens, layout, componentes, responsivo (390px+)
   guara-sprite.js             sprite do lobo-guará (sentado, apontando, correndo)
   app.js                      i18n, menus, abas, copiar e as cenas em canvas
+  fonts/                      Host Grotesk, Archivo e Geist Mono (OFL), sem CDN
   tools/pixel-assets.mjs      gera os SVGs do mascote a partir do sprite
   README.md
   assets/
